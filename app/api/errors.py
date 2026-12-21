@@ -4,6 +4,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -24,7 +26,7 @@ def _error_response(
     request_id = _request_id(request)
     return JSONResponse(
         status_code=status_code,
-        headers={"X-Request-ID": request_id},
+        headers={get_settings().request_id_header: request_id},
         content={
             "error": {"code": code, "message": message, "details": details or []},
             "request_id": request_id,
