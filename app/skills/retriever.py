@@ -119,8 +119,8 @@ class SkillRetriever:
             candidates,
             self.reranker,
             lambda item: (
-                f"Skill: {item.get('name', '')}\\n"
-                f"Description: {item.get('description', '')}\\n"
+                f"Skill: {item.get('name', '')}\n"
+                f"Description: {item.get('description', '')}\n"
                 f"Keywords: {' '.join(item.get('keywords') or [])}"
             ),
             bounded_limit,

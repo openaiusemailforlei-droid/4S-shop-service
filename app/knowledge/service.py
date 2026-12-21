@@ -279,8 +279,8 @@ class KnowledgeService:
             candidates,
             self.reranker,
             lambda item: (
-                f"Title: {item.get('title', '')}\\n"
-                f"Domain: {item.get('domain', '')}\\n"
+                f"Title: {item.get('title', '')}\n"
+                f"Domain: {item.get('domain', '')}\n"
                 f"Content: {item.get('content', '')}"
             ),
             bounded_limit,

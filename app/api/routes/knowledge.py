@@ -96,7 +96,7 @@ async def search(
     return {
         "status": "FOUND" if items else "NOT_FOUND",
         "retrieval_mode": (
-            "HYBRID_RERANKED"
+            ("HYBRID_RERANKED" if service.embedding_provider else "FTS_RERANKED")
             if items and items[0].get("rerank_score") is not None
             else ("HYBRID" if service.embedding_provider else "FTS")
         ),
