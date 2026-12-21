@@ -21,6 +21,13 @@ class MCPHttpClient:
             initialized=await client.post(endpoint,json=init,headers=headers)
             if initialized.status_code>=400:
                 raise MCPError(f"MCP initialize failed with HTTP {initialized.status_code}")
+            protocol_version="2025-03-26"
+            try:
+                init_body=initialized.json()
+                protocol_version=init_body.get("result",{}).get("protocolVersion",protocol_version)
+            except ValueError:
+                pass
+            headers["MCP-Protocol-Version"]=protocol_version
             session_id=initialized.headers.get("Mcp-Session-Id")
             if session_id:
                 headers["Mcp-Session-Id"]=session_id
