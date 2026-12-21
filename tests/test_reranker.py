@@ -15,7 +15,12 @@ class MockAsyncClient:
         return None
 
     async def post(self, url, **kwargs):
-        request = httpx.Request("POST", url, json=kwargs.get("json"))
+        request = httpx.Request(
+            "POST",
+            url,
+            json=kwargs.get("json"),
+            headers=kwargs.get("headers"),
+        )
         return await self.handler(request)
 
 
