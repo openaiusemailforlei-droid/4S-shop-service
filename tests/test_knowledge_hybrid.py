@@ -17,7 +17,7 @@ class FakeEmbeddingProvider:
     [
         ("", []),
         ("   ", []),
-        ("hello world", ["hello world"]),
+        ("hello world", ["hello ", "lo wor", "world"]),
         ("abcdefghij", ["abcdef", "defghi", "ghij"]),
     ],
 )
