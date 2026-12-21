@@ -10,6 +10,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ./database/migrations/0002_skill_registry.sql:/docker-entrypoint-initdb.d/002-skill-registry.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d four_s_shop"]
       interval: 5s
