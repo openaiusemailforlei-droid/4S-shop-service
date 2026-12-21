@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://app:app@localhost:5432/four_s_shop"
     log_level: str = "INFO"
     request_id_header: str = "X-Request-ID"
+    registry_admin_token: str = ""
 
 
 @lru_cache
