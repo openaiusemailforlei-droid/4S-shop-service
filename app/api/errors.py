@@ -34,7 +34,9 @@ def _error_response(
 
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
-    async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
         safe_details = [
             {
                 "location": [str(part) for part in error.get("loc", ())],
@@ -43,17 +45,39 @@ def register_exception_handlers(app: FastAPI) -> None:
             }
             for error in exc.errors()
         ]
-        return _error_response(request, status_code=422, code="VALIDATION_ERROR",
-                               message="Request validation failed", details=safe_details)
+        return _error_response(
+            request, status_code=422, code="VALIDATION_ERROR",
+            message="Request validation failed", details=safe_details
+        )
 
     @app.exception_handler(StarletteHTTPException)
-    async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        message = exc.detail if isinstance(exc.detail, str) else "HTTP request failed"
-        return _error_response(request, status_code=exc.status_code, code="HTTP_ERROR",
-                               message=message)
+    async def http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        safe_messages = {
+            400: "Bad request",
+            401: "Authentication required",
+            403: "Permission denied",
+            404: "Resource not found",
+            409: "Request conflicts with current resource state",
+            429: "Too many requests",
+        }
+        message = safe_messages.get(exc.status_code, "HTTP request failed")
+        return _error_response(
+            request, status_code=exc.status_code, code="HTTP_ERROR", message=message
+        )
 
     @app.exception_handler(Exception)
-    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.error("Unhandled application exception", exc_info=(type(exc), exc, exc.__traceback__))
-        return _error_response(request, status_code=500, code="INTERNAL_SERVER_ERROR",
-                               message="An unexpected error occurred")
+    async def unhandled_exception_handler(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
+        logger.error(
+            "Unhandled application exception",
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+        return _error_response(
+            request,
+            status_code=500,
+            code="INTERNAL_SERVER_ERROR",
+            message="An unexpected error occurred",
+        )
