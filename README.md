@@ -7,10 +7,10 @@
 - **API / Security**：FastAPI、请求追踪、可信 Principal 注入、租户与门店边界。
 - **Agent Runtime**：单一执行循环、多 Skill 任务规划、LLM Function Calling、工具调用上限、任务持久化和调用审计。
 - **Skill Registry**：定义、版本、发布、依赖关系、按需加载、权限过滤和混合检索。
-- **Skill Retrieval**：PostgreSQL FTS + pgvector Dense Search + Reciprocal Rank Fusion (RRF)；未配置 Embedding Provider 时自动退化为 FTS。
+- **Skill Retrieval**：PostgreSQL FTS + pgvector Dense Search + RRF 候选融合；可选 Cohere-compatible Reranker 二次精排，失败时自动回退到 RRF。
 - **Tool / MCP**：MCP Server 与 Tool Registry、JSON Schema 校验、Streamable HTTP JSON-RPC 客户端。
 - **Workflow**：持久化业务流程实例、状态转换和乐观锁。
-- **Knowledge / RAG**：文本导入、分块、租户/领域隔离、FTS + Dense Vector + RRF 混合检索。
+- **Knowledge / RAG**：文本导入、分块、租户/领域隔离、FTS + Dense Vector + RRF 混合检索，可选 Reranker 精排。
 - **Audit / Persistence**：任务、工具调用、审批、审计数据模型。
 
 ## 技术栈
@@ -42,7 +42,7 @@ API 文档：http://127.0.0.1:8000/docs
 | /api/v1/registry/tools | Tool 注册、发布、Skill 映射 |
 | POST /api/v1/agent/chat | 单 Agent 对话与 Function Calling |
 | POST /api/v1/knowledge/documents | 知识文档导入和分块 |
-| POST /api/v1/knowledge/search | 租户内 FTS + Dense + RRF 检索 |
+| POST /api/v1/knowledge/search | 租户内 FTS + Dense + RRF + 可选 Reranker 检索 |
 | POST /api/v1/knowledge/embeddings/reindex | 管理员补齐历史知识块向量 |
 | /api/v1/workflows | 持久化 Workflow 创建、读取和状态转换 |
 
@@ -66,6 +66,7 @@ docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations
 
 - `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`：OpenAI-compatible Chat Completions，可接 DeepSeek 或兼容网关。
 - `EMBEDDING_API_KEY`、`EMBEDDING_BASE_URL`、`EMBEDDING_MODEL`：独立配置的 OpenAI-compatible Embeddings API。数据库向量列固定为 1536 维。
+- `RERANKER_API_KEY`、`RERANKER_BASE_URL`、`RERANKER_MODEL`：可选 Cohere v2-compatible Rerank API；不配置时保留 RRF 排序，服务异常时自动降级到 RRF。
 - `REGISTRY_ADMIN_TOKEN`：Registry 管理接口令牌。
 - `ALLOW_DEV_IDENTITY_HEADERS`：仅本地开发时允许 Header Principal。
 - `MAX_TOOL_CALLS`：每次对话最大工具调用数。
@@ -84,8 +85,15 @@ ruff check .
 
 1. LLM 未配置、MCP Server 未启用或连接失败时明确报错，不模拟成功。
 2. **所有有副作用的 Tool 当前默认拒绝执行**。在持久化幂等键、审批/确认、二次权限校验和补偿机制完成前，不开放报价创建、预约、工单提交、退款等写操作。
-3. Skill 与 Knowledge 检索已支持 FTS + Dense Vector + RRF；需要配置 Embedding Provider 并完成历史数据回填。当前尚未接入 Reranker，也尚未建立召回质量评测集。
+3. Skill 与 Knowledge 检索支持 FTS + Dense Vector + RRF，并已提供可选 Cohere-compatible Reranker。Reranker 未配置或调用失败时回退到 RRF。已提供 Recall@K、MRR@K、NDCG@K 评测指标计算模块；真实评测仍需业务人员标注查询-相关文档/Skill 数据集，并在目标数据库上执行检索评测。
 4. Knowledge ingestion 当前接收纯文本；PDF/Office 解析、OCR、文档版本审批、分段策略评测仍需接入正式 ingestion pipeline。
 5. Workflow 提供持久化实例和通用状态转换；销售、试驾、保养、维修、退款等业务专属状态机及真实 DMS/CRM/ERP 适配器，必须按系统所有者提供的接口合同实施。
 6. MCP 管理接口允许管理员注册 endpoint。生产必须配置网络出口 allowlist、DNS/IP 防护和凭据注入，避免 SSRF；当前 HTTP Client 尚未接入 OAuth/Secret Manager。
 7. 生产部署还需补充速率限制、密钥管理、备份、监控、数据保留策略和安全测试。
+
+
+## 检索排序与评测
+
+检索采用两阶段排序：第一阶段由 FTS 与向量检索分别召回候选并通过 RRF 融合；第二阶段可选调用 Cohere v2-compatible `POST /rerank`，对候选文本按当前 query 重新评分。Knowledge 精排文本包含标题、领域和 chunk 内容；Skill 精排文本包含名称、描述和关键词。候选池默认最多为最终 Top-K 的 4 倍（至少 20、最多 120），最终结果仍受请求 limit 限制。Reranker 不可用时自动回退到 RRF，不会阻断知识查询。
+
+评测模块位于 `app/retrieval/evaluation.py`，支持二元相关性标注下的 Recall@K、MRR@K、NDCG@K 和数据集宏平均。评测数据应由业务/售后专家标注，每条样本至少包含 query、domain 和 relevant chunk/skill IDs；请分别建立车辆技术、售后SOP、质保政策、销售政策等领域数据集，按领域统计，避免总体均值掩盖关键领域退化。当前提供的是指标计算与测试，不代表已经拥有真实标注集或已测得线上准确率。

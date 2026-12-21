@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.skills.embeddings import EmbeddingProvider
+from app.retrieval.reranker import RerankerProvider, rerank_candidates
 
 
 class KnowledgeService:
@@ -19,10 +20,12 @@ class KnowledgeService:
         session: AsyncSession,
         embedding_provider: EmbeddingProvider | None = None,
         embedding_batch_size: int = 64,
+        reranker: RerankerProvider | None = None,
     ):
         self.session = session
         self.embedding_provider = embedding_provider
         self.embedding_batch_size = max(1, min(embedding_batch_size, 128))
+        self.reranker = reranker
 
     @staticmethod
     def chunk_text(content: str, size: int = 1200, overlap: int = 150) -> list[str]:
@@ -196,6 +199,7 @@ class KnowledgeService:
         limit: int = 8,
     ) -> list[dict]:
         bounded_limit = max(1, min(limit, 30))
+        candidate_limit = max(20, min(bounded_limit * 4, 120))
         embedding_literal = None
         if self.embedding_provider is not None:
             vectors = await self.embedding_provider.embed([query])
@@ -265,8 +269,19 @@ class KnowledgeService:
                 "query": query,
                 "domain": domain,
                 "embedding": embedding_literal,
-                "candidate_limit": max(20, bounded_limit * 4),
-                "limit": bounded_limit,
+                "candidate_limit": candidate_limit,
+                "limit": candidate_limit,
             },
         )
-        return [dict(row) for row in result.mappings().all()]
+        candidates = [dict(row) for row in result.mappings().all()]
+        return await rerank_candidates(
+            query,
+            candidates,
+            self.reranker,
+            lambda item: (
+                f"Title: {item.get('title', '')}\\n"
+                f"Domain: {item.get('domain', '')}\\n"
+                f"Content: {item.get('content', '')}"
+            ),
+            bounded_limit,
+        )

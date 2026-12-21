@@ -10,6 +10,7 @@ from app.core.security import Principal, require_principal
 from app.infrastructure.db import get_session
 from app.knowledge.service import KnowledgeService
 from app.skills.embeddings import OpenAICompatibleEmbeddingProvider
+from app.retrieval.reranker import build_reranker
 
 router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
 
@@ -43,7 +44,11 @@ def get_embedding_provider():
 def get_knowledge_service(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> KnowledgeService:
-    return KnowledgeService(session, get_embedding_provider())
+    return KnowledgeService(
+        session,
+        get_embedding_provider(),
+        reranker=build_reranker(get_settings()),
+    )
 
 
 async def require_registry_admin(
@@ -90,7 +95,12 @@ async def search(
     )
     return {
         "status": "FOUND" if items else "NOT_FOUND",
-        "retrieval_mode": "HYBRID" if service.embedding_provider else "FTS",
+        "retrieval_mode": (
+            "HYBRID_RERANKED"
+            if items and items[0].get("rerank_score") is not None
+            else ("HYBRID" if service.embedding_provider else "FTS")
+        ),
+        "reranker_configured": service.reranker is not None,
         "items": items,
     }
 

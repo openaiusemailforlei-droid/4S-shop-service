@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.skills.embeddings import EmbeddingProvider
+from app.retrieval.reranker import RerankerProvider, rerank_candidates
 
 
 class SkillRetriever:
@@ -13,9 +14,11 @@ class SkillRetriever:
         self,
         session: AsyncSession,
         embedding_provider: EmbeddingProvider | None = None,
+        reranker: RerankerProvider | None = None,
     ):
         self.session = session
         self.embedding_provider = embedding_provider
+        self.reranker = reranker
 
     async def search(
         self,
@@ -25,6 +28,7 @@ class SkillRetriever:
         limit: int = 8,
     ) -> list[dict]:
         bounded_limit = max(1, min(limit, 30))
+        candidate_limit = max(20, min(bounded_limit * 4, 120))
         permissions_list = sorted(permissions or set())
         embedding_literal: str | None = None
 
@@ -105,8 +109,19 @@ class SkillRetriever:
                 "domain": domain,
                 "permissions": permissions_list,
                 "embedding": embedding_literal,
-                "candidate_limit": max(20, bounded_limit * 4),
-                "limit": bounded_limit,
+                "candidate_limit": candidate_limit,
+                "limit": candidate_limit,
             },
         )
-        return [dict(row) for row in result.mappings().all()]
+        candidates = [dict(row) for row in result.mappings().all()]
+        return await rerank_candidates(
+            query,
+            candidates,
+            self.reranker,
+            lambda item: (
+                f"Skill: {item.get('name', '')}\\n"
+                f"Description: {item.get('description', '')}\\n"
+                f"Keywords: {' '.join(item.get('keywords') or [])}"
+            ),
+            bounded_limit,
+        )

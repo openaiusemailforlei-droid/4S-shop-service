@@ -18,6 +18,7 @@ from app.skills.retriever import SkillRetriever
 from app.tools.executor import ToolExecutor
 from app.tools.policy import ToolPolicy
 from app.tools.repository import ToolRepository
+from app.retrieval.reranker import build_reranker
 
 router = APIRouter(prefix="/api/v1/agent", tags=["agent"])
 
@@ -44,16 +45,17 @@ async def chat(
             settings.embedding_model,
             settings.embedding_dimensions,
         )
+    reranker = build_reranker(settings)
     skills = SkillRepository(session)
     tools = ToolRepository(session)
     policy = ToolPolicy()
     runtime = AgentRuntime(
-        SkillRetriever(session, embedding_provider),
+        SkillRetriever(session, embedding_provider, reranker=reranker),
         SkillLoader(skills),
         tools,
         ToolExecutor(tools, policy),
         provider,
-        KnowledgeService(session, embedding_provider),
+        KnowledgeService(session, embedding_provider, reranker=reranker),
         AgentTaskRepository(session),
         settings.max_tool_calls,
     )

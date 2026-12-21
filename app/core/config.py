@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     embedding_base_url: str = "https://api.openai.com/v1"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
+    reranker_api_key: str = ""
+    reranker_base_url: str = "https://api.cohere.com/v2"
+    reranker_model: str = "rerank-v3.5"
     max_tool_calls: int = 6
     confirmation_secret: str = "replace-this-secret-before-deployment"
 
