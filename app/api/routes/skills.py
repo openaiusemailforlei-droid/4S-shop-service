@@ -27,7 +27,6 @@ async def require_registry_admin(
         raise HTTPException(status_code=403, detail="Registry administrator access required")
 
 
-Admin = Annotated[None, Depends(require_registry_admin)]
 Service = Annotated[SkillService, Depends(get_skill_service)]
 
 
@@ -61,7 +60,11 @@ async def create_skill(payload: SkillCreate, service: Service) -> dict[str, obje
         raise
 
 
-@router.post("/{skill_key}/versions", status_code=201, dependencies=[Depends(require_registry_admin)])
+@router.post(
+    "/{skill_key}/versions",
+    status_code=201,
+    dependencies=[Depends(require_registry_admin)],
+)
 async def create_skill_version(
     skill_key: str, payload: SkillVersionCreate, service: Service
 ) -> dict[str, object]:
