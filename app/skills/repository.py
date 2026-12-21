@@ -85,7 +85,9 @@ class SkillRepository:
         data["dependencies"] = [dict(item) for item in deps.mappings().all()]
         return data
 
-    async def create_version(self, skill_key: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    async def create_version(
+        self, skill_key: str, payload: dict[str, Any]
+    ) -> dict[str, Any] | None:
         async with self.session.begin():
             skill = await self.session.execute(text("""
                 SELECT skill_id FROM registry.skill_definition
@@ -108,17 +110,20 @@ class SkillRepository:
                         :definition_content, :changelog, 'DRAFT')
             """), {
                 "version_id": str(uuid4()), "skill_id": skill_row["skill_id"],
-                "version": version, "definition_uri": f"db://registry/skills/{skill_key}/versions/{version}",
+                "version": version,
+                "definition_uri": f"db://registry/skills/{skill_key}/versions/{version}",
                 "input_schema": json.dumps(payload["input_schema"]),
                 "output_schema": json.dumps(payload["output_schema"]),
-                "definition_content": payload["definition_content"], "changelog": payload["changelog"],
+                "definition_content": payload["definition_content"],
+                "changelog": payload["changelog"],
             })
         return {"skill_key": skill_key, "version": version, "status": "DRAFT"}
 
     async def publish(self, skill_key: str, version: int) -> bool:
         async with self.session.begin():
             result = await self.session.execute(text("""
-                SELECT skill_id FROM registry.skill_definition WHERE skill_key = :skill_key FOR UPDATE
+                SELECT skill_id FROM registry.skill_definition
+                WHERE skill_key = :skill_key FOR UPDATE
             """), {"skill_key": skill_key})
             skill = result.mappings().first()
             if skill is None:
