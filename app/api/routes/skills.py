@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.infrastructure.db import get_session
+from app.skills.embeddings import OpenAICompatibleEmbeddingProvider, SkillEmbeddingIndexer
 from app.skills.repository import SkillRepository
 from app.skills.schemas import SkillCreate, SkillDependencyUpdate, SkillVersionCreate
 from app.skills.service import SkillService
@@ -13,7 +14,9 @@ from app.skills.service import SkillService
 router = APIRouter(prefix="/api/v1/skills", tags=["skills"])
 
 
-async def get_skill_service(session: Annotated[AsyncSession, Depends(get_session)]) -> SkillService:
+async def get_skill_service(
+    session: Annotated[AsyncSession, Depends(get_session)]
+) -> SkillService:
     return SkillService(SkillRepository(session))
 
 
@@ -99,3 +102,26 @@ async def update_dependencies(
     if not updated:
         raise HTTPException(status_code=404, detail="Skill not found")
     return {"skill_key": skill_key, "dependency_count": len(payload.dependencies)}
+
+
+@router.post("/embeddings/reindex", dependencies=[Depends(require_registry_admin)])
+async def reindex_skill_embeddings(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, int]:
+    settings = get_settings()
+    if not settings.embedding_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Embedding API is not configured; set EMBEDDING_API_KEY first",
+        )
+    provider = OpenAICompatibleEmbeddingProvider(
+        settings.embedding_api_key,
+        settings.embedding_base_url,
+        settings.embedding_model,
+        settings.embedding_dimensions,
+    )
+    try:
+        return await SkillEmbeddingIndexer(session, provider).index_pending()
+    except Exception:
+        await session.rollback()
+        raise

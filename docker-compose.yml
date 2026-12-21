@@ -11,6 +11,7 @@ services:
       - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
       - ./database/migrations/0002_skill_registry.sql:/docker-entrypoint-initdb.d/002-skill-registry.sql:ro
       - ./database/migrations/0003_runtime_platform.sql:/docker-entrypoint-initdb.d/003-runtime-platform.sql:ro
+      - ./database/migrations/0004_skill_dense_search.sql:/docker-entrypoint-initdb.d/004-skill-dense-search.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d four_s_shop"]
       interval: 5s

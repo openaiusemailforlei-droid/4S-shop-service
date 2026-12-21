@@ -1,36 +1,112 @@
 from __future__ import annotations
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-class SkillRetriever:
-    """Permission-filtered PostgreSQL FTS and substring retrieval."""
-    def __init__(self,session: AsyncSession):
-        self.session=session
+from app.skills.embeddings import EmbeddingProvider
 
-    async def search(self,query: str,domain: str|None=None,
-                     permissions: set[str]|None=None,limit: int=8) -> list[dict]:
-        result=await self.session.execute(text("""
-          WITH q AS (SELECT plainto_tsquery('simple',:query) AS tsq),
-          ranked AS (
-            SELECT d.skill_key,d.domain,d.name,d.description,d.keywords,
-                   d.required_permissions,d.risk_level,d.current_version,
-                   ts_rank(to_tsvector('simple',coalesce(d.name,'') || ' ' ||
-                     coalesce(d.description,'') || ' ' || array_to_string(d.keywords,' ')),q.tsq)
-                     AS fts_score,
-                   CASE WHEN d.skill_key ILIKE '%' || :query || '%' THEN 1.0
-                        WHEN d.name ILIKE '%' || :query || '%' THEN 0.8
-                        WHEN d.description ILIKE '%' || :query || '%' THEN 0.5
-                        ELSE 0.0 END AS lexical_score
-            FROM registry.skill_definition d CROSS JOIN q
-            WHERE d.status='PUBLISHED'
-              AND (:domain IS NULL OR d.domain=:domain)
-              AND d.required_permissions <@ CAST(:permissions AS text[])
-          )
-          SELECT skill_key,domain,name,description,keywords,risk_level,current_version,
-                 fts_score+lexical_score AS score
-          FROM ranked
-          WHERE fts_score>0 OR lexical_score>0
-          ORDER BY score DESC,skill_key LIMIT :limit
-        """),{"query":query,"domain":domain,"permissions":list(permissions or set()),
-             "limit":max(1,min(limit,30))})
+
+class SkillRetriever:
+    """Permission-filtered hybrid Skill retrieval using FTS, vectors and RRF."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        embedding_provider: EmbeddingProvider | None = None,
+    ):
+        self.session = session
+        self.embedding_provider = embedding_provider
+
+    async def search(
+        self,
+        query: str,
+        domain: str | None = None,
+        permissions: set[str] | None = None,
+        limit: int = 8,
+    ) -> list[dict]:
+        bounded_limit = max(1, min(limit, 30))
+        permissions_list = sorted(permissions or set())
+        embedding_literal: str | None = None
+
+        if self.embedding_provider is not None:
+            vectors = await self.embedding_provider.embed([query])
+            if vectors:
+                embedding_literal = "[" + ",".join(
+                    f"{value:.10f}" for value in vectors[0]
+                ) + "]"
+
+        result = await self.session.execute(
+            text("""
+                WITH eligible AS (
+                    SELECT d.skill_key, d.domain, d.name, d.description, d.keywords,
+                           d.required_permissions, d.risk_level, d.current_version,
+                           d.embedding
+                    FROM registry.skill_definition d
+                    WHERE d.status = 'PUBLISHED'
+                      AND (:domain IS NULL OR d.domain = :domain)
+                      AND d.required_permissions <@ CAST(:permissions AS text[])
+                ),
+                lexical AS (
+                    SELECT e.skill_key,
+                           ts_rank(
+                               to_tsvector('simple',
+                                   coalesce(e.name, '') || ' ' ||
+                                   coalesce(e.description, '') || ' ' ||
+                                   array_to_string(e.keywords, ' ')),
+                               plainto_tsquery('simple', :query)
+                           ) AS lexical_score
+                    FROM eligible e
+                    WHERE to_tsvector('simple',
+                              coalesce(e.name, '') || ' ' ||
+                              coalesce(e.description, '') || ' ' ||
+                              array_to_string(e.keywords, ' '))
+                              @@ plainto_tsquery('simple', :query)
+                       OR e.skill_key ILIKE '%' || :query || '%'
+                       OR e.name ILIKE '%' || :query || '%'
+                       OR e.description ILIKE '%' || :query || '%'
+                    ORDER BY lexical_score DESC, e.skill_key
+                    LIMIT :candidate_limit
+                ),
+                dense AS (
+                    SELECT e.skill_key,
+                           e.embedding <=> CAST(:embedding AS vector) AS distance
+                    FROM eligible e
+                    WHERE :embedding IS NOT NULL AND e.embedding IS NOT NULL
+                    ORDER BY e.embedding <=> CAST(:embedding AS vector), e.skill_key
+                    LIMIT :candidate_limit
+                ),
+                ranked AS (
+                    SELECT skill_key,
+                           1.0 / (60 + row_number() OVER (
+                               ORDER BY lexical_score DESC, skill_key
+                           )) AS rrf_score
+                    FROM lexical
+                    UNION ALL
+                    SELECT skill_key,
+                           1.0 / (60 + row_number() OVER (
+                               ORDER BY distance ASC, skill_key
+                           )) AS rrf_score
+                    FROM dense
+                ),
+                fused AS (
+                    SELECT skill_key, sum(rrf_score) AS score
+                    FROM ranked
+                    GROUP BY skill_key
+                )
+                SELECT e.skill_key, e.domain, e.name, e.description, e.keywords,
+                       e.risk_level, e.current_version, fused.score
+                FROM fused
+                JOIN eligible e ON e.skill_key = fused.skill_key
+                ORDER BY fused.score DESC, e.skill_key
+                LIMIT :limit
+            """),
+            {
+                "query": query,
+                "domain": domain,
+                "permissions": permissions_list,
+                "embedding": embedding_literal,
+                "candidate_limit": max(20, bounded_limit * 4),
+                "limit": bounded_limit,
+            },
+        )
         return [dict(row) for row in result.mappings().all()]
