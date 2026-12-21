@@ -1,94 +1,83 @@
 # 4S Shop Enterprise AI Service
 
-面向汽车 4S 店的企业级 AI Agent 平台。采用 **Single Agent + Skills + MCP Tools** 架构，通过渐进式能力暴露支持大规模 Skill / Tool 注册、检索、加载和执行。
+面向汽车 4S 店的企业级 AI Agent 平台，采用 **Single Agent + Skills + MCP Tools + Workflow + RAG**。本仓库提供统一运行时、能力注册、工具注册、知识检索和业务流程状态基础设施。DMS/CRM/ERP 仍是业务数据权威来源。
 
-> 当前阶段：Phase 2 — Skill Registry 基础能力。项目按可运行、可测试、可审计的增量方式交付。
+## 架构分层
 
-## 核心设计原则
-
-- 一个统一 Agent Runtime；Skill 是可加载的业务能力定义，不是独立 Agent。
-- MCP Tool 负责原子系统操作；Workflow 负责多步骤业务状态与一致性。
-- Skill / Tool 采用目录发现、混合检索、按需加载，不把全部定义塞入每轮 LLM 上下文。
-- 身份、租户、门店、角色和权限由可信后端提供，不由 LLM 推断。
-- 读操作与写操作分级治理；写操作执行前进行策略校验，必要时要求用户确认。
-- DMS / CRM / ERP 等现有业务系统仍是车辆、客户、库存、订单和财务数据的权威来源。
+- **API / Security**：FastAPI、请求追踪、可信 Principal 注入、租户与门店边界。
+- **Agent Runtime**：单一执行循环、Skill 选择、LLM Function Calling、工具调用上限、任务持久化和调用审计。
+- **Skill Registry**：定义、版本、发布、依赖关系、按需加载和权限过滤检索。
+- **Tool / MCP**：MCP Server 与 Tool Registry、JSON Schema 校验、Streamable HTTP JSON-RPC 客户端。
+- **Workflow**：持久化业务流程实例、状态转换和乐观锁。
+- **Knowledge / RAG**：租户/领域隔离的文档分块、PostgreSQL FTS 检索；pgvector 存储列已预留。
+- **Audit / Persistence**：任务、工具调用、审批、审计数据模型。
 
 ## 技术栈
 
-- Python 3.12+、FastAPI、Pydantic Settings
-- PostgreSQL + pgvector、SQLAlchemy 2.x + asyncpg
-- pytest、Ruff、Docker Compose
-- 后续阶段接入 LangGraph、MCP Python SDK 和 LLM Provider
+Python 3.12+、FastAPI、SQLAlchemy 2.x、PostgreSQL 16 + pgvector、httpx、JSON Schema、pytest、Ruff、Docker Compose。
 
-## 快速启动
+## 启动
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-# macOS / Linux: source .venv/bin/activate
+# Windows: .venv\\Scripts\\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
-# 请将 REGISTRY_ADMIN_TOKEN 修改为足够长的随机密钥
-# 首次启动空数据库时会执行 schema.sql 和 0002_skill_registry.sql
 docker compose up -d --build
 ```
 
-API 文档：`http://127.0.0.1:8000/docs`
+API 文档：http://127.0.0.1:8000/docs
 
-## Skill Registry API
+## API 目录
 
-- GET /api/v1/skills：列出已发布 Skill，支持 domain、keyword、limit、offset。
-- GET /api/v1/skills/{skill_key}：加载当前已发布版本及依赖信息。
-- POST /api/v1/skills：创建 Skill 和初始 DRAFT 版本。
-- POST /api/v1/skills/{skill_key}/versions：创建新的 DRAFT 版本。
-- POST /api/v1/skills/{skill_key}/publish?version=N：发布指定版本。
-- PUT /api/v1/skills/{skill_key}/dependencies：替换依赖关系，检查循环依赖。
+| API | 用途 |
+|---|---|
+| GET /health/live | 存活探针 |
+| GET /health/ready | 数据库就绪探针 |
+| /api/v1/skills | Skill 目录、详情、版本、发布、依赖 |
+| /api/v1/registry/mcp-servers | MCP Server 注册与启用 |
+| /api/v1/registry/tools | Tool 注册、发布、Skill 映射 |
+| POST /api/v1/agent/chat | 单 Agent 对话与 Function Calling |
+| /api/v1/knowledge/documents | 文本知识导入 |
+| POST /api/v1/knowledge/search | 租户内知识检索 |
+| /api/v1/workflows | 持久化 Workflow 创建、读取和状态转换 |
 
-所有写接口必须提供请求头 `X-Registry-Admin-Token`。未配置 REGISTRY_ADMIN_TOKEN 时写接口默认拒绝访问。示例请求：
+Registry 写接口要求 `X-Registry-Admin-Token`。Agent、知识库和 Workflow API 需要可信 Principal。默认不信任客户端身份 Header；只有显式设置 `ALLOW_DEV_IDENTITY_HEADERS=true` 且 `APP_ENV=local` 时才允许本地开发 Header。生产必须接入 OIDC/JWT 或网关认证中间件，并把验证后的 Principal 写入 `request.state.principal`。
+
+知识写入要求 `knowledge.write`，检索要求 `knowledge.read`。Tool 执行时，Runtime 将租户、门店和用户上下文作为 MCP 元数据传递；MCP Server 必须验证该上下文并执行自身授权，不能仅信任客户端参数。
+
+## 数据库迁移
+
+按顺序执行 `database/schema.sql`、`database/migrations/0002_skill_registry.sql`、`database/migrations/0003_agent_platform.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式迁移：
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/skills \\
-  -H "Content-Type: application/json" \\
-  -H "X-Registry-Admin-Token: $REGISTRY_ADMIN_TOKEN" \\
-  -d @skill-create.json
+docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0003_agent_platform.sql
 ```
 
-## Runtime 基础能力
+不要删除持久化 volume 来强制执行迁移。生产建议使用 Alembic 或等效受控迁移流程。
 
-- X-Request-ID 请求追踪和 JSON 结构化日志。
-- 统一参数校验、HTTP 与内部异常响应。
-- FastAPI 生命周期中释放数据库连接池。
+## 配置
 
-## 数据库迁移注意事项
+- `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`：OpenAI-compatible Chat Completions，可接 DeepSeek 或兼容网关。
+- `REGISTRY_ADMIN_TOKEN`：Registry 管理接口令牌。
+- `ALLOW_DEV_IDENTITY_HEADERS`：仅本地开发时允许 Header Principal。
+- `MAX_TOOL_CALLS`：每次对话最大工具调用数。
+- `CONFIRMATION_SECRET`：为后续签名确认流程预留，必须在部署前替换。
 
-PostgreSQL 官方容器的 `/docker-entrypoint-initdb.d` 脚本只会在数据目录首次初始化时自动执行。如果已有持久化 volume，需要手动执行：
-
-```bash
-docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0002_skill_registry.sql
-```
-
-生产环境应使用正式迁移工具和受控发布流程；不要通过删除数据库 volume 来应用迁移。
-
-## 测试与质量检查
+## 质量检查
 
 ```bash
-pytest
+pytest -q
 ruff check .
-ruff format --check .
 ```
 
-## 实施路线
+## 当前明确边界
 
-- [x] Phase 1A：工程骨架、配置、基础 API、数据库连接入口
-- [x] Phase 1B：结构化日志、请求追踪、统一错误处理
-- [x] Phase 2A：Skill 元数据、版本、依赖关系、基础注册与加载 API
-- [ ] Phase 2B：Skill Loader、依赖展开、Skill 文档校验、Hybrid Search
-- [ ] Phase 3：Tool Registry、MCP Client、Tool Schema Loader、执行策略
-- [ ] Phase 4：单 Agent Runtime、任务规划、Coverage Validator、执行循环
-- [ ] Phase 5：pgvector + BM25 + RRF + Reranker
-- [ ] Phase 6：销售、试驾、保养预约、维修工单业务闭环
-- [ ] Phase 7：权限、审批、审计、评估与可观测性完善
-
-## 安全提示
-
-不要提交真实 API Key、数据库密码、客户个人信息或生产环境配置。Registry 管理 Token 仅用于当前基础管理 API；正式生产部署仍需接入企业身份认证、RBAC、审计和密钥管理服务。
+1. LLM 未配置、MCP Server 未启用或连接失败时明确报错，不模拟成功。
+2. **所有有副作用的 Tool 当前默认拒绝执行**。在持久化幂等键、审批/确认、二次权限校验和补偿机制完成前，不开放报价创建、预约、工单提交、退款等写操作。
+3. Skill 检索和知识检索当前使用 PostgreSQL FTS/字符串匹配；pgvector embedding 生成、Dense Search、RRF、Reranker 尚未接通，不能称为完整 Hybrid Search。
+4. Knowledge API 当前导入纯文本；PDF/Office 解析、OCR、文档版本审批尚需接入正式 ingestion pipeline。
+5. Workflow 提供持久化实例和通用状态转换；销售、试驾、保养、维修、退款等业务专属状态机及真实 DMS/CRM/ERP 适配器，必须按系统所有者提供的接口合同实施。
+6. MCP 管理接口允许管理员注册 endpoint。生产必须配置网络出口 allowlist、DNS/IP 防护和凭据注入，避免 SSRF；当前 HTTP Client 尚未接入 OAuth/Secret Manager。
+7. 生产部署还需补充速率限制、密钥管理、备份、监控、数据保留策略和安全测试。

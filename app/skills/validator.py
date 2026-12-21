@@ -1,21 +1,19 @@
 from __future__ import annotations
-import json
 from typing import Any
-from pydantic import TypeAdapter
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, SchemaError
 
 class SkillValidator:
     def validate(self, definition: dict[str, Any]) -> list[str]:
         errors: list[str] = []
-        for key in ("input_schema", "output_schema"):
-            schema = definition.get(key) or {}
+        for field in ("input_schema", "output_schema"):
+            schema = definition.get(field) or {}
             try:
                 Draft202012Validator.check_schema(schema)
-            except Exception as exc:
-                errors.append(f"{key}: {exc}")
-        content = definition.get("definition_content", "")
-        if not isinstance(content, str) or len(content.strip()) < 20:
-            errors.append("definition_content must contain meaningful instructions")
+            except SchemaError as exc:
+                errors.append(f"{field}: {exc.message}")
+        body = definition.get("definition_content")
+        if not isinstance(body, str) or len(body.strip()) < 20:
+            errors.append("definition_content must contain at least 20 non-whitespace characters")
         if not definition.get("skill_key") or not definition.get("domain"):
             errors.append("skill_key and domain are required")
         return errors

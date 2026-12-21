@@ -5,12 +5,12 @@ services:
       POSTGRES_DB: four_s_shop
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
-    ports:
-      - "5432:5432"
+    ports: ["5432:5432"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
       - ./database/migrations/0002_skill_registry.sql:/docker-entrypoint-initdb.d/002-skill-registry.sql:ro
+      - ./database/migrations/0003_runtime_platform.sql:/docker-entrypoint-initdb.d/003-runtime-platform.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d four_s_shop"]
       interval: 5s
@@ -19,8 +19,7 @@ services:
   api:
     build: .
     env_file: .env
-    ports:
-      - "8000:8000"
+    ports: ["8000:8000"]
     depends_on:
       postgres:
         condition: service_healthy
