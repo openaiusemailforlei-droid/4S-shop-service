@@ -53,7 +53,7 @@ async def chat(
         tools,
         ToolExecutor(tools, policy),
         provider,
-        KnowledgeService(session),
+        KnowledgeService(session, embedding_provider),
         AgentTaskRepository(session),
         settings.max_tool_calls,
     )

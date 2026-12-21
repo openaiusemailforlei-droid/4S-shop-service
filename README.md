@@ -10,7 +10,7 @@
 - **Skill Retrieval**：PostgreSQL FTS + pgvector Dense Search + Reciprocal Rank Fusion (RRF)；未配置 Embedding Provider 时自动退化为 FTS。
 - **Tool / MCP**：MCP Server 与 Tool Registry、JSON Schema 校验、Streamable HTTP JSON-RPC 客户端。
 - **Workflow**：持久化业务流程实例、状态转换和乐观锁。
-- **Knowledge / RAG**：租户/领域隔离的文档分块和 PostgreSQL FTS 检索；知识向量检索仍待实现。
+- **Knowledge / RAG**：文本导入、分块、租户/领域隔离、FTS + Dense Vector + RRF 混合检索。
 - **Audit / Persistence**：任务、工具调用、审批、审计数据模型。
 
 ## 技术栈
@@ -41,21 +41,23 @@ API 文档：http://127.0.0.1:8000/docs
 | /api/v1/registry/mcp-servers | MCP Server 注册与启用 |
 | /api/v1/registry/tools | Tool 注册、发布、Skill 映射 |
 | POST /api/v1/agent/chat | 单 Agent 对话与 Function Calling |
-| /api/v1/knowledge/documents | 文本知识导入 |
-| POST /api/v1/knowledge/search | 租户内知识检索 |
+| POST /api/v1/knowledge/documents | 知识文档导入和分块 |
+| POST /api/v1/knowledge/search | 租户内 FTS + Dense + RRF 检索 |
+| POST /api/v1/knowledge/embeddings/reindex | 管理员补齐历史知识块向量 |
 | /api/v1/workflows | 持久化 Workflow 创建、读取和状态转换 |
 
-Registry 写接口和 Skill 向量重建接口要求 `X-Registry-Admin-Token`。Agent、知识库和 Workflow API 需要可信 Principal。默认不信任客户端身份 Header；只有显式设置 `ALLOW_DEV_IDENTITY_HEADERS=true` 且 `APP_ENV=local` 时才允许本地开发 Header。生产必须接入 OIDC/JWT 或网关认证中间件，并把验证后的 Principal 写入 `request.state.principal`。
+Registry 和知识向量重建接口要求 `X-Registry-Admin-Token`。Agent、知识库和 Workflow API 需要可信 Principal。默认不信任客户端身份 Header；只有显式设置 `ALLOW_DEV_IDENTITY_HEADERS=true` 且 `APP_ENV=local` 时才允许本地开发 Header。生产必须接入 OIDC/JWT 或网关认证中间件，并把验证后的 Principal 写入 `request.state.principal`。
 
 知识写入要求 `knowledge.write`，检索要求 `knowledge.read`。Tool 执行时，Runtime 将租户、门店和用户上下文作为 MCP 元数据传递；MCP Server 必须验证该上下文并执行自身授权，不能仅信任客户端参数。
 
 ## 数据库迁移
 
-按顺序执行 `database/schema.sql`、`database/migrations/0002_skill_registry.sql`、`database/migrations/0003_runtime_platform.sql`、`database/migrations/0004_skill_dense_search.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式迁移：
+按顺序执行 `database/schema.sql`、`database/migrations/0002_skill_registry.sql`、`database/migrations/0003_runtime_platform.sql`、`database/migrations/0004_skill_dense_search.sql`、`database/migrations/0005_knowledge_dense_search.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式执行尚未应用的迁移：
 
 ```bash
 docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0003_runtime_platform.sql
 docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0004_skill_dense_search.sql
+docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0005_knowledge_dense_search.sql
 ```
 
 不要删除持久化 volume 来强制执行迁移。生产建议使用 Alembic 或等效受控迁移流程。
@@ -63,13 +65,13 @@ docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations
 ## 配置
 
 - `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`：OpenAI-compatible Chat Completions，可接 DeepSeek 或兼容网关。
-- `EMBEDDING_API_KEY`、`EMBEDDING_BASE_URL`、`EMBEDDING_MODEL`：独立配置的 OpenAI-compatible Embeddings API。当前数据库列固定为 1536 维，`EMBEDDING_DIMENSIONS` 必须保持为 `1536`。
+- `EMBEDDING_API_KEY`、`EMBEDDING_BASE_URL`、`EMBEDDING_MODEL`：独立配置的 OpenAI-compatible Embeddings API。数据库向量列固定为 1536 维。
 - `REGISTRY_ADMIN_TOKEN`：Registry 管理接口令牌。
 - `ALLOW_DEV_IDENTITY_HEADERS`：仅本地开发时允许 Header Principal。
 - `MAX_TOOL_CALLS`：每次对话最大工具调用数。
 - `CONFIRMATION_SECRET`：为后续签名确认流程预留，必须在部署前替换。
 
-Skill 发布后，管理员可调用 `POST /api/v1/skills/embeddings/reindex` 补齐向量。接口每次最多处理 64 个 Skill，并返回 `indexed` 与 `remaining`；重复调用直到 `remaining=0`。若未配置 Embedding API，系统只使用 FTS 检索。新发布 Skill 在完成向量索引前仍可由 FTS 命中。
+Skill 发布后，管理员可调用 Skill reindex 接口补齐向量。知识文档导入时会自动分块并生成 Embedding；未配置 Embedding 服务时只执行 FTS 写入和检索。对于已有的无向量知识块，管理员可调用知识 reindex 接口，每次最多回填 64 条，重复调用直到 `remaining=0`。
 
 ## 质量检查
 
@@ -82,8 +84,8 @@ ruff check .
 
 1. LLM 未配置、MCP Server 未启用或连接失败时明确报错，不模拟成功。
 2. **所有有副作用的 Tool 当前默认拒绝执行**。在持久化幂等键、审批/确认、二次权限校验和补偿机制完成前，不开放报价创建、预约、工单提交、退款等写操作。
-3. Skill 检索已支持 FTS + Dense Vector + RRF，但需配置 Embedding Provider 并执行向量回填；当前尚未接入 Reranker，也尚未建立召回质量评测集。
-4. Knowledge API 当前导入纯文本并使用 FTS；知识库的 Embedding 生成、Dense retrieval、RRF、Reranker 尚未接通。PDF/Office 解析、OCR、文档版本审批尚需接入正式 ingestion pipeline。
+3. Skill 与 Knowledge 检索已支持 FTS + Dense Vector + RRF；需要配置 Embedding Provider 并完成历史数据回填。当前尚未接入 Reranker，也尚未建立召回质量评测集。
+4. Knowledge ingestion 当前接收纯文本；PDF/Office 解析、OCR、文档版本审批、分段策略评测仍需接入正式 ingestion pipeline。
 5. Workflow 提供持久化实例和通用状态转换；销售、试驾、保养、维修、退款等业务专属状态机及真实 DMS/CRM/ERP 适配器，必须按系统所有者提供的接口合同实施。
 6. MCP 管理接口允许管理员注册 endpoint。生产必须配置网络出口 allowlist、DNS/IP 防护和凭据注入，避免 SSRF；当前 HTTP Client 尚未接入 OAuth/Secret Manager。
 7. 生产部署还需补充速率限制、密钥管理、备份、监控、数据保留策略和安全测试。

@@ -1,36 +1,112 @@
-from typing import Annotated,Any
-from fastapi import APIRouter,Depends,HTTPException
-from pydantic import BaseModel,Field
+from typing import Annotated, Any
+import secrets
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.security import Principal,require_principal
+
+from app.core.config import get_settings
+from app.core.security import Principal, require_principal
 from app.infrastructure.db import get_session
 from app.knowledge.service import KnowledgeService
+from app.skills.embeddings import OpenAICompatibleEmbeddingProvider
 
-router=APIRouter(prefix="/api/v1/knowledge",tags=["knowledge"])
+router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
+
+
 class IngestRequest(BaseModel):
-    domain: str=Field(min_length=1,max_length=80)
-    title: str=Field(min_length=1,max_length=500)
-    content: str=Field(min_length=1,max_length=2000000)
-    metadata: dict[str,Any]=Field(default_factory=dict)
-    source_name: str|None=None
-class SearchRequest(BaseModel):
-    query: str=Field(min_length=1,max_length=4000)
-    domain: str|None=None
-    limit: int=Field(default=8,ge=1,le=30)
+    domain: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=500)
+    content: str = Field(min_length=1, max_length=2_000_000)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    source_name: str | None = Field(default=None, max_length=1000)
 
-@router.post("/documents",status_code=201)
-async def ingest(payload: IngestRequest,session: Annotated[AsyncSession,Depends(get_session)],
-                 principal: Annotated[Principal,Depends(require_principal)]):
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    domain: str | None = Field(default=None, max_length=80)
+    limit: int = Field(default=8, ge=1, le=30)
+
+
+def get_embedding_provider():
+    settings = get_settings()
+    if not settings.embedding_api_key:
+        return None
+    return OpenAICompatibleEmbeddingProvider(
+        settings.embedding_api_key,
+        settings.embedding_base_url,
+        settings.embedding_model,
+        settings.embedding_dimensions,
+    )
+
+
+def get_knowledge_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> KnowledgeService:
+    return KnowledgeService(session, get_embedding_provider())
+
+
+async def require_registry_admin(
+    x_registry_admin_token: Annotated[str | None, Header()] = None,
+) -> None:
+    expected = get_settings().registry_admin_token
+    if not expected or not x_registry_admin_token or not secrets.compare_digest(
+        expected, x_registry_admin_token
+    ):
+        raise HTTPException(status_code=403, detail="Registry administrator access required")
+
+
+Service = Annotated[KnowledgeService, Depends(get_knowledge_service)]
+
+
+@router.post("/documents", status_code=201)
+async def ingest(
+    payload: IngestRequest,
+    service: Service,
+    principal: Annotated[Principal, Depends(require_principal)],
+):
     if "knowledge.write" not in principal.permissions:
-        raise HTTPException(status_code=403,detail="knowledge.write permission is required")
-    return await KnowledgeService(session).ingest_text(principal.tenant_id,payload.domain,
-        payload.title,payload.content,payload.metadata,payload.source_name)
+        raise HTTPException(status_code=403, detail="knowledge.write permission is required")
+    return await service.ingest_text(
+        principal.tenant_id,
+        payload.domain,
+        payload.title,
+        payload.content,
+        payload.metadata,
+        payload.source_name,
+    )
+
 
 @router.post("/search")
-async def search(payload: SearchRequest,session: Annotated[AsyncSession,Depends(get_session)],
-                 principal: Annotated[Principal,Depends(require_principal)]):
+async def search(
+    payload: SearchRequest,
+    service: Service,
+    principal: Annotated[Principal, Depends(require_principal)],
+):
     if "knowledge.read" not in principal.permissions:
-        raise HTTPException(status_code=403,detail="knowledge.read permission is required")
-    items=await KnowledgeService(session).search(principal.tenant_id,payload.query,
-                                                  payload.domain,payload.limit)
-    return {"status":"FOUND" if items else "NOT_FOUND","items":items}
+        raise HTTPException(status_code=403, detail="knowledge.read permission is required")
+    items = await service.search(
+        principal.tenant_id, payload.query, payload.domain, payload.limit
+    )
+    return {
+        "status": "FOUND" if items else "NOT_FOUND",
+        "retrieval_mode": "HYBRID" if service.embedding_provider else "FTS",
+        "items": items,
+    }
+
+
+@router.post("/embeddings/reindex", dependencies=[Depends(require_registry_admin)])
+async def reindex_embeddings(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, int]:
+    provider = get_embedding_provider()
+    if provider is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Embedding API is not configured; set EMBEDDING_API_KEY first",
+        )
+    try:
+        return await KnowledgeService(session, provider).reindex_pending()
+    except Exception:
+        await session.rollback()
+        raise

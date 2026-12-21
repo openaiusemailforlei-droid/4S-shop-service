@@ -1,67 +1,272 @@
 from __future__ import annotations
+
 import hashlib
 import json
 import re
 from uuid import uuid4
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.skills.embeddings import EmbeddingProvider
+
+
 class KnowledgeService:
-    def __init__(self,session: AsyncSession):
-        self.session=session
+    """Tenant-isolated knowledge ingestion and FTS/vector hybrid retrieval."""
+
+    def __init__(
+        self,
+        session: AsyncSession,
+        embedding_provider: EmbeddingProvider | None = None,
+        embedding_batch_size: int = 64,
+    ):
+        self.session = session
+        self.embedding_provider = embedding_provider
+        self.embedding_batch_size = max(1, min(embedding_batch_size, 128))
 
     @staticmethod
-    def chunk_text(content: str,size: int=1200,overlap: int=150) -> list[str]:
-        clean=re.sub(r"\s+"," ",content).strip()
+    def chunk_text(content: str, size: int = 1200, overlap: int = 150) -> list[str]:
+        if size <= 0 or overlap < 0 or overlap >= size:
+            raise ValueError("chunk size must be positive and overlap smaller than size")
+        clean = re.sub(r"\s+", " ", content).strip()
         if not clean:
             return []
-        chunks=[]
-        start=0
-        while start<len(clean):
-            end=min(start+size,len(clean))
+        chunks = []
+        start = 0
+        while start < len(clean):
+            end = min(start + size, len(clean))
             chunks.append(clean[start:end])
-            if end==len(clean):
+            if end == len(clean):
                 break
-            start=max(end-overlap,start+1)
+            start = end - overlap
         return chunks
 
-    async def ingest_text(self,tenant_id: str,domain: str,title: str,content: str,
-                          metadata: dict|None=None,source_name: str|None=None) -> dict:
-        digest=hashlib.sha256(content.encode("utf-8")).hexdigest()
-        existing=await self.session.execute(text("""
-          SELECT document_id::text FROM knowledge.document
-          WHERE tenant_id=CAST(:tenant AS uuid) AND content_hash=:hash
-        """),{"tenant":tenant_id,"hash":digest})
-        found=existing.first()
-        if found:
-            return {"document_id":found[0],"status":"ALREADY_EXISTS","chunks":0}
-        document_id=uuid4()
-        await self.session.execute(text("""
-          INSERT INTO knowledge.document(document_id,tenant_id,domain,title,source_name,content_hash,metadata)
-          VALUES(:id,CAST(:tenant AS uuid),:domain,:title,:source,:hash,CAST(:metadata AS jsonb))
-        """),{"id":document_id,"tenant":tenant_id,"domain":domain,"title":title,
-             "source":source_name,"hash":digest,"metadata":json.dumps(metadata or {})})
-        chunks=self.chunk_text(content)
-        for index,chunk in enumerate(chunks):
-            await self.session.execute(text("""
-              INSERT INTO knowledge.document_chunk(chunk_id,document_id,tenant_id,domain,
-                chunk_index,content,metadata)
-              VALUES(:id,:doc,CAST(:tenant AS uuid),:domain,:index,:content,CAST(:metadata AS jsonb))
-            """),{"id":uuid4(),"doc":document_id,"tenant":tenant_id,"domain":domain,
-                 "index":index,"content":chunk,"metadata":json.dumps(metadata or {})})
-        await self.session.commit()
-        return {"document_id":str(document_id),"status":"INGESTED","chunks":len(chunks)}
+    @staticmethod
+    def _vector_literal(vector: list[float]) -> str:
+        return "[" + ",".join(f"{value:.10f}" for value in vector) + "]"
 
-    async def search(self,tenant_id: str,query: str,domain: str|None=None,limit: int=8) -> list[dict]:
-        result=await self.session.execute(text("""
-          SELECT c.chunk_id::text,c.document_id::text,d.title,c.domain,c.chunk_index,c.content,
-                 ts_rank(to_tsvector('simple',c.content),plainto_tsquery('simple',:query)) AS score
-          FROM knowledge.document_chunk c
-          JOIN knowledge.document d ON d.document_id=c.document_id
-          WHERE c.tenant_id=CAST(:tenant AS uuid) AND d.status='ACTIVE'
-            AND (:domain IS NULL OR c.domain=:domain)
-            AND (to_tsvector('simple',c.content) @@ plainto_tsquery('simple',:query)
-                 OR c.content ILIKE '%' || :query || '%')
-          ORDER BY score DESC,c.document_id,c.chunk_index LIMIT :limit
-        """),{"tenant":tenant_id,"query":query,"domain":domain,"limit":max(1,min(limit,30))})
+    async def _embed_in_batches(self, contents: list[str]) -> list[list[float]]:
+        if self.embedding_provider is None or not contents:
+            return []
+        vectors: list[list[float]] = []
+        for start in range(0, len(contents), self.embedding_batch_size):
+            batch = contents[start : start + self.embedding_batch_size]
+            vectors.extend(await self.embedding_provider.embed(batch))
+        if len(vectors) != len(contents):
+            raise ValueError("Embedding response count does not match chunk count")
+        return vectors
+
+    async def ingest_text(
+        self,
+        tenant_id: str,
+        domain: str,
+        title: str,
+        content: str,
+        metadata: dict | None = None,
+        source_name: str | None = None,
+    ) -> dict:
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        existing = await self.session.execute(
+            text("""
+                SELECT document_id::text FROM knowledge.document
+                WHERE tenant_id=CAST(:tenant AS uuid) AND content_hash=:hash
+            """),
+            {"tenant": tenant_id, "hash": digest},
+        )
+        found = existing.first()
+        if found:
+            return {"document_id": found[0], "status": "ALREADY_EXISTS", "chunks": 0}
+
+        chunks = self.chunk_text(content)
+        # Generate vectors before opening the write transaction, so provider failures
+        # cannot leave a document with only a subset of its chunks.
+        vectors = await self._embed_in_batches(chunks)
+        document_id = uuid4()
+        try:
+            await self.session.execute(
+                text("""
+                    INSERT INTO knowledge.document(
+                        document_id,tenant_id,domain,title,source_name,content_hash,metadata
+                    )
+                    VALUES(:id,CAST(:tenant AS uuid),:domain,:title,:source,:hash,
+                           CAST(:metadata AS jsonb))
+                """),
+                {
+                    "id": document_id,
+                    "tenant": tenant_id,
+                    "domain": domain,
+                    "title": title,
+                    "source": source_name,
+                    "hash": digest,
+                    "metadata": json.dumps(metadata or {}),
+                },
+            )
+            for index, chunk in enumerate(chunks):
+                vector = vectors[index] if vectors else None
+                await self.session.execute(
+                    text("""
+                        INSERT INTO knowledge.document_chunk(
+                            chunk_id,document_id,tenant_id,domain,chunk_index,content,
+                            embedding,metadata
+                        )
+                        VALUES(:id,:doc,CAST(:tenant AS uuid),:domain,:index,:content,
+                               CAST(:embedding AS vector),CAST(:metadata AS jsonb))
+                    """),
+                    {
+                        "id": uuid4(),
+                        "doc": document_id,
+                        "tenant": tenant_id,
+                        "domain": domain,
+                        "index": index,
+                        "content": chunk,
+                        "embedding": self._vector_literal(vector) if vector else None,
+                        "metadata": json.dumps(metadata or {}),
+                    },
+                )
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+        return {
+            "document_id": str(document_id),
+            "status": "INGESTED",
+            "chunks": len(chunks),
+            "embedded_chunks": len(vectors),
+        }
+
+    async def reindex_pending(self, batch_size: int = 64) -> dict[str, int]:
+        if self.embedding_provider is None:
+            raise RuntimeError("Embedding provider is not configured")
+        bounded = max(1, min(batch_size, 128))
+        result = await self.session.execute(
+            text("""
+                SELECT chunk_id::text, content
+                FROM knowledge.document_chunk c
+                JOIN knowledge.document d ON d.document_id=c.document_id
+                WHERE c.embedding IS NULL AND d.status='ACTIVE'
+                ORDER BY c.created_at, c.chunk_id
+                LIMIT :limit
+            """),
+            {"limit": bounded},
+        )
+        rows = [dict(row) for row in result.mappings().all()]
+        if not rows:
+            remaining = await self.session.execute(
+                text("""
+                    SELECT count(*) FROM knowledge.document_chunk c
+                    JOIN knowledge.document d ON d.document_id=c.document_id
+                    WHERE c.embedding IS NULL AND d.status='ACTIVE'
+                """)
+            )
+            return {"indexed": 0, "remaining": int(remaining.scalar_one())}
+
+        vectors = await self._embed_in_batches([row["content"] for row in rows])
+        try:
+            for row, vector in zip(rows, vectors, strict=True):
+                await self.session.execute(
+                    text("""
+                        UPDATE knowledge.document_chunk
+                        SET embedding=CAST(:embedding AS vector)
+                        WHERE chunk_id=CAST(:chunk_id AS uuid) AND embedding IS NULL
+                    """),
+                    {
+                        "embedding": self._vector_literal(vector),
+                        "chunk_id": row["chunk_id"],
+                    },
+                )
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
+
+        remaining = await self.session.execute(
+            text("""
+                SELECT count(*) FROM knowledge.document_chunk c
+                JOIN knowledge.document d ON d.document_id=c.document_id
+                WHERE c.embedding IS NULL AND d.status='ACTIVE'
+            """)
+        )
+        return {"indexed": len(rows), "remaining": int(remaining.scalar_one())}
+
+    async def search(
+        self,
+        tenant_id: str,
+        query: str,
+        domain: str | None = None,
+        limit: int = 8,
+    ) -> list[dict]:
+        bounded_limit = max(1, min(limit, 30))
+        embedding_literal = None
+        if self.embedding_provider is not None:
+            vectors = await self.embedding_provider.embed([query])
+            if vectors:
+                embedding_literal = self._vector_literal(vectors[0])
+
+        result = await self.session.execute(
+            text("""
+                WITH eligible AS (
+                    SELECT c.chunk_id, c.document_id, c.tenant_id, c.domain,
+                           c.chunk_index, c.content, d.title, c.embedding
+                    FROM knowledge.document_chunk c
+                    JOIN knowledge.document d ON d.document_id=c.document_id
+                    WHERE c.tenant_id=CAST(:tenant AS uuid)
+                      AND d.tenant_id=CAST(:tenant AS uuid)
+                      AND d.status='ACTIVE'
+                      AND (:domain IS NULL OR c.domain=:domain)
+                ),
+                lexical AS (
+                    SELECT e.chunk_id,
+                           ts_rank(
+                               to_tsvector('simple', e.content),
+                               plainto_tsquery('simple', :query)
+                           ) AS lexical_score
+                    FROM eligible e
+                    WHERE to_tsvector('simple', e.content)
+                              @@ plainto_tsquery('simple', :query)
+                       OR e.content ILIKE '%' || :query || '%'
+                    ORDER BY lexical_score DESC, e.chunk_id
+                    LIMIT :candidate_limit
+                ),
+                dense AS (
+                    SELECT e.chunk_id,
+                           e.embedding <=> CAST(:embedding AS vector) AS distance
+                    FROM eligible e
+                    WHERE :embedding IS NOT NULL AND e.embedding IS NOT NULL
+                    ORDER BY e.embedding <=> CAST(:embedding AS vector), e.chunk_id
+                    LIMIT :candidate_limit
+                ),
+                ranked AS (
+                    SELECT chunk_id,
+                           1.0 / (60 + row_number() OVER (
+                               ORDER BY lexical_score DESC, chunk_id
+                           )) AS rrf_score
+                    FROM lexical
+                    UNION ALL
+                    SELECT chunk_id,
+                           1.0 / (60 + row_number() OVER (
+                               ORDER BY distance ASC, chunk_id
+                           )) AS rrf_score
+                    FROM dense
+                ),
+                fused AS (
+                    SELECT chunk_id, sum(rrf_score) AS score
+                    FROM ranked
+                    GROUP BY chunk_id
+                )
+                SELECT e.chunk_id::text, e.document_id::text, e.title, e.domain,
+                       e.chunk_index, e.content, fused.score
+                FROM fused
+                JOIN eligible e ON e.chunk_id=fused.chunk_id
+                ORDER BY fused.score DESC, e.document_id, e.chunk_index
+                LIMIT :limit
+            """),
+            {
+                "tenant": tenant_id,
+                "query": query,
+                "domain": domain,
+                "embedding": embedding_literal,
+                "candidate_limit": max(20, bounded_limit * 4),
+                "limit": bounded_limit,
+            },
+        )
         return [dict(row) for row in result.mappings().all()]
