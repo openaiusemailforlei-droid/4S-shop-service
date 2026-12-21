@@ -2,7 +2,7 @@
 
 面向汽车 4S 店的企业级 AI Agent 平台。采用 **Single Agent + Skills + MCP Tools** 架构，通过渐进式能力暴露支持大规模 Skill / Tool 注册、检索、加载和执行。
 
-> 当前阶段：Phase 1 — 工程骨架与基础 Runtime。后续按可运行、可测试、可审计的增量方式交付。
+> 当前阶段：Phase 1B — 基础 Runtime 完善。项目按可运行、可测试、可审计的增量方式交付。
 
 ## 核心设计原则
 
@@ -31,6 +31,13 @@
 - pytest + Ruff + mypy
 - Docker / Docker Compose
 - LangGraph、MCP Python SDK、LLM Provider 将在后续阶段接入
+
+## Runtime 基础能力
+
+- 请求追踪：所有响应包含 X-Request-ID，支持合法调用方追踪 ID。
+- 结构化日志：JSON 格式，记录请求耗时、HTTP 状态和 Request ID。
+- 统一错误：校验错误、HTTP 错误和内部错误使用统一 JSON envelope；不向客户端暴露堆栈或内部异常。
+- 生命周期：应用启动时配置日志，关闭时释放数据库连接池。
 
 ## 快速启动
 
@@ -92,7 +99,7 @@ workflow/              # 业务流程定义（后续阶段）
 ## 实施路线
 
 - [x] Phase 1A：仓库初始化、工程骨架、配置、基础 API、数据库连接入口、测试与架构文档
-- [ ] Phase 1B：结构化日志、请求追踪、错误模型、启动/关闭生命周期
+- [x] Phase 1B：结构化日志、请求追踪、错误模型、启动/关闭生命周期
 - [ ] Phase 2：Skill Registry、版本管理、依赖管理、Skill Loader
 - [ ] Phase 3：Tool Registry、MCP Client、Tool Schema Loader、执行策略
 - [ ] Phase 4：单 Agent Runtime、任务规划、Coverage Validator、执行循环
