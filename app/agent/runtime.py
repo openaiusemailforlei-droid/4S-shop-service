@@ -6,6 +6,7 @@ from app.agent.provider import LLMProvider
 from app.agent.repository import AgentTaskRepository
 from app.core.security import Principal
 from app.knowledge.service import KnowledgeService
+from app.knowledge.conflicts import detect_knowledge_conflicts
 from app.skills.loader import SkillLoader
 from app.skills.retriever import SkillRetriever
 from app.tools.executor import ToolExecutor
@@ -86,6 +87,25 @@ class AgentRuntime:
                         domain=skill["domain"],limit=4))
             unique_knowledge={item["chunk_id"]:item for item in knowledge}
             knowledge=list(unique_knowledge.values())
+            conflicts=detect_knowledge_conflicts(knowledge)
+            if conflicts:
+                await self.task_repository.update_status(
+                    task_id,"CONFLICT",{"skill_keys":[item["skill_key"] for item in loaded]}
+                )
+                return {
+                    "task_id":task_id,
+                    "status":"CONFLICT",
+                    "skill_keys":[item["skill_key"] for item in loaded],
+                    "message":"检索到的有效知识来源对同一业务事实存在冲突。为避免提供错误的质保或维修政策，系统暂不自动判断，请由知识管理员核实适用版本。",
+                    "conflicts":conflicts,
+                    "knowledge_sources":[
+                        {"title":item["title"],"document_id":item["document_id"],
+                         "chunk_id":item["chunk_id"],"source_uri":item.get("source_uri"),
+                         "version_no":item.get("version_no"),"trust_level":item.get("trust_level")}
+                        for item in knowledge
+                    ],
+                    "tool_calls":0,
+                }
             grounded="\n\n".join(f"[{item['title']}#{item['chunk_index']}] {item['content']}"
                                   for item in knowledge)
             system=("You are the single 4S dealership business assistant. Execute the selected Skills "
