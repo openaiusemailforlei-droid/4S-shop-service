@@ -41,8 +41,9 @@ API 文档：http://127.0.0.1:8000/docs
 | /api/v1/registry/mcp-servers | MCP Server 注册与启用 |
 | /api/v1/registry/tools | Tool 注册、发布、Skill 映射 |
 | POST /api/v1/agent/chat | 单 Agent 对话与 Function Calling |
-| POST /api/v1/knowledge/documents | 知识文档导入和分块 |
-| POST /api/v1/knowledge/search | 租户内 FTS + Dense + RRF + 可选 Reranker 检索 |
+| POST /api/v1/knowledge/documents | 知识文档导入和分块（新文档默认 REVIEW） |
+| PATCH /api/v1/knowledge/documents/{document_id}/lifecycle | 管理员发布、撤销或标记过期 |
+| POST /api/v1/knowledge/search | 仅检索有效期内已发布文档，并返回来源与版本溯源字段 |
 | POST /api/v1/knowledge/embeddings/reindex | 管理员补齐历史知识块向量 |
 | /api/v1/workflows | 持久化 Workflow 创建、读取和状态转换 |
 
@@ -52,12 +53,13 @@ Registry 和知识向量重建接口要求 `X-Registry-Admin-Token`。Agent、�
 
 ## 数据库迁移
 
-按顺序执行 `database/schema.sql`、`database/migrations/0002_skill_registry.sql`、`database/migrations/0003_runtime_platform.sql`、`database/migrations/0004_skill_dense_search.sql`、`database/migrations/0005_knowledge_dense_search.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式执行尚未应用的迁移：
+按顺序执行 `database/schema.sql`、`database/migrations/0002_skill_registry.sql`、`database/migrations/0003_runtime_platform.sql`、`database/migrations/0004_skill_dense_search.sql`、`database/migrations/0005_knowledge_dense_search.sql`、`database/migrations/0006_knowledge_source_governance.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式执行尚未应用的迁移：
 
 ```bash
 docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0003_runtime_platform.sql
 docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0004_skill_dense_search.sql
 docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0005_knowledge_dense_search.sql
+docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0006_knowledge_source_governance.sql
 ```
 
 不要删除持久化 volume 来强制执行迁移。生产建议使用 Alembic 或等效受控迁移流程。
@@ -82,6 +84,12 @@ ruff check .
 ```
 
 CI 使用 PostgreSQL 16 + pgvector 服务容器，并设置 `TEST_DATABASE_URL` 执行真实数据库检索集成测试。该测试直接调用 KnowledgeService 与 SkillRetriever 的 SQL，验证知识租户/领域隔离以及 Skill 领域/权限过滤。开发者本地如需运行该集成测试，请先启动 pgvector PostgreSQL，并设置 `TEST_DATABASE_URL=postgresql+asyncpg://...`；未设置时该集成测试会跳过，普通单元测试仍可运行。评测数据集标注规范见 `docs/evaluation/retrieval-dataset.md`。
+
+## 知识来源治理与版本规则
+
+知识文档导入时记录 source_type、authority、owner、source_uri、trust_level、verified_at、valid_from、valid_to、version_no 和 supersedes_document_id。新导入文档默认进入 REVIEW；管理员通过 lifecycle API 显式发布后才参与常规检索。DRAFT、REVIEW、EXPIRED、REVOKED 文档不会被正常 RAG 检索；PUBLISHED 文档还必须处于 valid_from / valid_to 有效期内。历史文档迁移后默认 PUBLISHED，以保持既有知识检索兼容，建议按来源逐步补充可信度元数据并复核。
+
+检索结果携带 document_id、chunk_id、source_name、source_type、authority、owner、source_uri、trust_level、verified_at、version_no、validity 和 supersedes_document_id，供回答层展示引用和审计追踪。trust_level 当前用于来源分类和可解释性，不作为相关性分数的乘数，避免未经校准的信任分数压过语义相关性。系统目前不自动裁决两个已发布来源之间的政策冲突；遇到版本冲突时，上层回答策略应要求澄清或返回 INSUFFICIENT，不能让模型自行猜测。
 
 ## 当前明确边界
 
