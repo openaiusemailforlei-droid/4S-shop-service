@@ -62,8 +62,7 @@ class WorkflowRepository:
         result = await self.session.execute(text("""
           UPDATE workflow.business_workflow
           SET status=:target,state_data=COALESCE(CAST(:data AS jsonb),state_data),
-              suspended_reason=CASE WHEN :target IN
-                ('WAITING_USER','WAITING_APPROVAL','WAITING_EXTERNAL','WAITING_CONFIRMATION')
+              suspended_reason=CASE WHEN :is_waiting
                 THEN suspended_reason ELSE NULL END,
               version=version+1,updated_at=now()
           WHERE workflow_id=CAST(:id AS uuid) AND version=:version
@@ -71,6 +70,10 @@ class WorkflowRepository:
         """), {"target": target,
                "data": json.dumps(state_data, ensure_ascii=False)
                if state_data is not None else None,
+               "is_waiting": target in {
+                   "WAITING_USER", "WAITING_APPROVAL", "WAITING_EXTERNAL",
+                   "WAITING_CONFIRMATION",
+               },
                "id": workflow_id, "version": expected_version})
         row = result.mappings().first()
         if row is None:

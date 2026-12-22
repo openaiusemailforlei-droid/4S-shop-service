@@ -122,20 +122,20 @@ async def db_session():
         )
         await connection.exec_driver_sql(
             """
-            INSERT INTO knowledge.document(document_id, tenant_id, domain, title, status)
+            INSERT INTO knowledge.document(document_id, tenant_id, domain, title, status, content_hash)
             VALUES
               ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',
                '11111111-1111-4111-8111-111111111111',
-               'aftersales', 'Brake service manual', 'ACTIVE'),
+               'aftersales', 'Brake service manual', 'ACTIVE', md5('Brake service manual')),
               ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
                '22222222-2222-4222-8222-222222222222',
-               'aftersales', 'Other tenant brake manual', 'ACTIVE'),
+               'aftersales', 'Other tenant brake manual', 'ACTIVE', md5('Other tenant brake manual')),
               ('ffffffff-ffff-4fff-8fff-ffffffffffff',
                '11111111-1111-4111-8111-111111111111',
-               'sales', 'Vehicle sales guide', 'ACTIVE'),
+               'sales', 'Vehicle sales guide', 'ACTIVE', md5('Vehicle sales guide')),
               ('abababab-abab-4aba-8aba-abababababab',
                '11111111-1111-4111-8111-111111111111',
-               'aftersales', 'Unapproved brake draft', 'ACTIVE')
+               'aftersales', 'Unapproved brake draft', 'ACTIVE', md5('Unapproved brake draft'))
             """
         )
         await connection.exec_driver_sql(
@@ -210,15 +210,15 @@ async def test_publishing_new_source_version_expires_previous_and_audits(db_sess
         text(
             """
             INSERT INTO knowledge.document(
-                document_id, tenant_id, domain, title, status, source_uri,
+                document_id, tenant_id, domain, title, status, source_uri, content_hash,
                 version_no, lifecycle_status
             ) VALUES
               ('abababab-abab-4aba-8aba-abababababac',
                CAST(:tenant AS uuid), 'aftersales', 'Brake manual v1', 'ACTIVE',
-               'https://docs.example/brake-manual', 1, 'PUBLISHED'),
+               'https://docs.example/brake-manual', md5('Brake manual v1'), 1, 'PUBLISHED'),
               ('abababab-abab-4aba-8aba-abababababad',
                CAST(:tenant AS uuid), 'aftersales', 'Brake manual v2', 'ACTIVE',
-               'https://docs.example/brake-manual', 2, 'REVIEW')
+               'https://docs.example/brake-manual', md5('Brake manual v2'), 2, 'REVIEW')
             """
         ),
         {"tenant": TENANT_A},
