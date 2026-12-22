@@ -162,6 +162,7 @@ class DurableWorkflowRepository:
         """), {"step": step_id, "status": status,
                "error": json.dumps(error, ensure_ascii=False),
                "retry": will_retry, "delay": delay})
+        workflow_status = status
         await self.session.execute(text("""
           UPDATE workflow.business_workflow
           SET status=:status,last_error=CAST(:error AS jsonb),
@@ -171,10 +172,61 @@ class DurableWorkflowRepository:
         """), {"workflow": row.workflow_id, "status": status,
                "error": json.dumps(error, ensure_ascii=False),
                "retry": will_retry, "delay": delay})
+        # A terminal forward-step failure automatically starts compensation for
+        # successful side-effecting steps. Irreversible steps remain visible for humans.
+        if not will_retry:
+            side_effects = await self.session.execute(text("""
+              SELECT COUNT(*) FROM workflow.workflow_step
+              WHERE workflow_id=:workflow AND status='SUCCEEDED' AND side_effect=true
+            """), {"workflow": row.workflow_id})
+            if side_effects.scalar_one() > 0:
+                saga_id = uuid4()
+                await self.session.execute(text("""
+                  INSERT INTO workflow.saga_instance(
+                    saga_id,workflow_id,status,failure_reason)
+                  VALUES(:saga,:workflow,'COMPENSATING',CAST(:reason AS jsonb))
+                  ON CONFLICT(workflow_id) DO UPDATE SET status='COMPENSATING',
+                    failure_reason=EXCLUDED.failure_reason,finished_at=NULL
+                """), {"saga": saga_id, "workflow": row.workflow_id,
+                       "reason": json.dumps(error, ensure_ascii=False)})
+                saga_lookup = await self.session.execute(text("""
+                  SELECT saga_id FROM workflow.saga_instance WHERE workflow_id=:workflow
+                """), {"workflow": row.workflow_id})
+                saga_id = saga_lookup.scalar_one()
+                await self.session.execute(text("""
+                  INSERT INTO workflow.saga_step(
+                    saga_step_id,saga_id,workflow_step_id,sequence_no,forward_tool_key,
+                    compensation_tool_key,forward_request,forward_response,status)
+                  SELECT gen_random_uuid(),:saga,s.step_id,
+                    ROW_NUMBER() OVER (ORDER BY s.sequence_no DESC),s.step_key,
+                    s.compensation_tool_key,s.input_data,s.output_data,
+                    CASE WHEN s.compensation_tool_key IS NULL THEN 'NOT_COMPENSATABLE'
+                      ELSE 'COMPENSATION_PENDING' END
+                  FROM workflow.workflow_step s
+                  WHERE s.workflow_id=:workflow AND s.status='SUCCEEDED' AND s.side_effect=true
+                  ON CONFLICT(saga_id,workflow_step_id) DO NOTHING
+                """), {"saga": saga_id, "workflow": row.workflow_id})
+                pending = await self.session.execute(text("""
+                  SELECT COUNT(*) FROM workflow.saga_step
+                  WHERE saga_id=:saga AND status='COMPENSATION_PENDING'
+                """), {"saga": saga_id})
+                workflow_status = "COMPENSATING" if pending.scalar_one() else "COMPENSATION_FAILED"
+                await self.session.execute(text("""
+                  UPDATE workflow.saga_instance SET status=:status
+                  WHERE saga_id=:saga
+                """), {"saga": saga_id, "status": workflow_status})
+                await self.session.execute(text("""
+                  UPDATE workflow.business_workflow SET status=:status,
+                    version=version+1,updated_at=now() WHERE workflow_id=:workflow
+                """), {"workflow": row.workflow_id, "status": workflow_status})
+                if workflow_status == "COMPENSATING":
+                    await self._outbox(str(row.workflow_id), "COMPENSATION_REQUESTED",
+                                       {"saga_id": str(saga_id)})
         await self._event(row.workflow_id, "STEP_FAILED", None,
-                          {"step_id": step_id, "status": status, "error": error})
+                          {"step_id": step_id, "step_status": status,
+                           "workflow_status": workflow_status, "error": error})
         await self.session.commit()
-        return status
+        return workflow_status
 
     async def save_checkpoint(self, principal: Principal, workflow_id: str, *,
                               current_step_key: str | None, state_data: dict) -> dict:
