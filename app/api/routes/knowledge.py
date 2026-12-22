@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Any, Literal
 import secrets
 
@@ -26,9 +27,9 @@ class IngestRequest(BaseModel):
     owner: str | None = Field(default=None, max_length=160)
     source_uri: str | None = Field(default=None, max_length=2000)
     trust_level: Literal["AUTHORITATIVE", "VERIFIED", "UNVERIFIED", "UNTRUSTED"] = "UNVERIFIED"
-    verified_at: str | None = None
-    valid_from: str | None = None
-    valid_to: str | None = None
+    verified_at: datetime | None = None
+    valid_from: datetime | None = None
+    valid_to: datetime | None = None
     version_no: int = Field(default=1, ge=1)
     supersedes_document_id: str | None = None
 
