@@ -9,7 +9,7 @@ ALTER TABLE registry.tool_definition
   ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS ix_skill_search_fts ON registry.skill_definition
-  USING GIN (to_tsvector('simple', coalesce(name,'') || ' ' || coalesce(description,'') || ' ' ||
+  USING GIN (to_tsvector('simple'::regconfig, coalesce(name,'') || ' ' || coalesce(description,'') || ' ' ||
        array_to_string(keywords,' ')));
 CREATE INDEX IF NOT EXISTS ix_tool_status_key ON registry.tool_definition(status, tool_key);
 
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS knowledge.document_chunk (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(document_id, chunk_index)
 );
 CREATE INDEX IF NOT EXISTS ix_knowledge_chunk_fts ON knowledge.document_chunk
-  USING GIN (to_tsvector('simple', content));
+  USING GIN (to_tsvector('simple'::regconfig, content));
 CREATE INDEX IF NOT EXISTS ix_knowledge_tenant_domain ON knowledge.document_chunk(tenant_id, domain);
 CREATE INDEX IF NOT EXISTS ix_agent_task_actor ON agent.agent_task(tenant_id, dealership_id, user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_workflow_actor_status ON workflow.business_workflow(tenant_id, dealership_id, user_id, status);

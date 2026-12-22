@@ -253,8 +253,9 @@ class DurableWorkflowRepository:
             AND w.tenant_id=CAST(:tenant AS uuid)
             AND w.dealership_id=CAST(:dealer AS uuid)
             AND (h.assigned_user_id=CAST(:user AS uuid)
-              OR h.assigned_user_id IS NULL
-              OR h.assigned_role=ANY(CAST(:roles AS text[])))
+              OR (h.assigned_user_id IS NULL AND
+                  (h.assigned_role IS NULL OR
+                   h.assigned_role=ANY(CAST(:roles AS text[])))))
           FOR UPDATE OF h,w
         """), {"id": human_task_id, "tenant": principal.tenant_id,
                "dealer": principal.dealership_id, "user": principal.user_id,
