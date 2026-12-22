@@ -401,7 +401,8 @@ class DurableWorkflowRepository:
           UPDATE workflow.saga_instance SET status=:status,
             finished_at=CASE WHEN :is_compensated THEN now() ELSE NULL END
           WHERE saga_id=:saga
-        """), {"saga": saga_id, "status": final_status})
+        """), {"saga": saga_id, "status": final_status,
+             "is_compensated": final_status == "COMPENSATED"})
         await self.session.execute(text("""
           UPDATE workflow.business_workflow SET status=:status,
             last_error=CAST(:reason AS jsonb),version=version+1,updated_at=now()
