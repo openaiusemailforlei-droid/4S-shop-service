@@ -399,7 +399,7 @@ class DurableWorkflowRepository:
             final_status = "COMPENSATING"
         await self.session.execute(text("""
           UPDATE workflow.saga_instance SET status=:status,
-            finished_at=CASE WHEN :status='COMPENSATED' THEN now() ELSE NULL END
+            finished_at=CASE WHEN :is_compensated THEN now() ELSE NULL END
           WHERE saga_id=:saga
         """), {"saga": saga_id, "status": final_status})
         await self.session.execute(text("""
