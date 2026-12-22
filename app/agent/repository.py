@@ -9,13 +9,14 @@ class AgentTaskRepository:
     def __init__(self,session: AsyncSession):
         self.session=session
 
-    async def create(self,principal: Principal,message: str) -> str:
+    async def create(self,principal: Principal,message: str,session_id: str|None=None) -> str:
         task_id=uuid4()
         await self.session.execute(text("""
-          INSERT INTO agent.agent_task(task_id,tenant_id,dealership_id,user_id,user_message,status)
-          VALUES(:id,CAST(:tenant AS uuid),CAST(:dealer AS uuid),CAST(:user AS uuid),:message,'RECEIVED')
-        """),{"id":task_id,"tenant":principal.tenant_id,"dealer":principal.dealership_id,
-             "user":principal.user_id,"message":message})
+          INSERT INTO agent.agent_task(task_id,session_id,tenant_id,dealership_id,user_id,user_message,status)
+          VALUES(:id,CAST(:session AS uuid),CAST(:tenant AS uuid),CAST(:dealer AS uuid),
+            CAST(:user AS uuid),:message,'RECEIVED')
+        """),{"id":task_id,"session":session_id,"tenant":principal.tenant_id,
+             "dealer":principal.dealership_id,"user":principal.user_id,"message":message})
         await self.session.commit()
         return str(task_id)
 

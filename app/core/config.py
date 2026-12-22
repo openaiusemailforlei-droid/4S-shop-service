@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     reranker_base_url: str = "https://api.cohere.com/v2"
     reranker_model: str = "rerank-v3.5"
     max_tool_calls: int = 6
+    conversation_context_max_tokens: int = 12000
+    conversation_summary_reserve_tokens: int = 2000
     confirmation_secret: str = "replace-this-secret-before-deployment"
 
 
