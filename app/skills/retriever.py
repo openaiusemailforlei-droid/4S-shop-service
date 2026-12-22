@@ -53,18 +53,19 @@ class SkillRetriever:
                 lexical AS (
                     SELECT e.skill_key,
                            ts_rank(
-                               to_tsvector('simple',
-                                   coalesce(e.name, '') || ' ' ||
-                                   coalesce(e.description, '') || ' ' ||
-                                   array_to_string(e.keywords, ' ')),
-                               plainto_tsquery('simple', :query)
+                               to_tsvector('simple'::regconfig,
+                                   coalesce(e.name, '') || ' ' || coalesce(e.description, '')),
+                               plainto_tsquery('simple'::regconfig, :query)
                            ) AS lexical_score
                     FROM eligible e
-                    WHERE to_tsvector('simple',
-                              coalesce(e.name, '') || ' ' ||
-                              coalesce(e.description, '') || ' ' ||
-                              array_to_string(e.keywords, ' '))
-                              @@ plainto_tsquery('simple', :query)
+                    WHERE to_tsvector('simple'::regconfig,
+                              coalesce(e.name, '') || ' ' || coalesce(e.description, ''))
+                              @@ plainto_tsquery('simple'::regconfig, :query)
+                       OR e.keywords @> ARRAY[:query]::text[]
+                       OR EXISTS (
+                           SELECT 1 FROM unnest(e.keywords) AS kw(value)
+                           WHERE kw.value ILIKE '%' || :query || '%'
+                       )
                        OR e.skill_key ILIKE '%' || :query || '%'
                        OR e.name ILIKE '%' || :query || '%'
                        OR e.description ILIKE '%' || :query || '%'

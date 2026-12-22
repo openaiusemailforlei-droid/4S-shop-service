@@ -9,8 +9,9 @@ ALTER TABLE registry.tool_definition
   ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS ix_skill_search_fts ON registry.skill_definition
-  USING GIN (to_tsvector('simple'::regconfig, coalesce(name,'') || ' ' || coalesce(description,'') || ' ' ||
-       array_to_string(keywords,' ')));
+  USING GIN (to_tsvector('simple'::regconfig, coalesce(name,'') || ' ' || coalesce(description,'')));
+CREATE INDEX IF NOT EXISTS ix_skill_keywords_gin
+  ON registry.skill_definition USING GIN (keywords);
 CREATE INDEX IF NOT EXISTS ix_tool_status_key ON registry.tool_definition(status, tool_key);
 
 CREATE TABLE IF NOT EXISTS agent.agent_task (
