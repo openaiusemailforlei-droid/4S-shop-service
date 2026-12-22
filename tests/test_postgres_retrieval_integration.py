@@ -50,7 +50,19 @@ async def db_session():
                 tenant_id uuid NOT NULL,
                 domain text NOT NULL,
                 title text NOT NULL,
-                status text NOT NULL DEFAULT 'ACTIVE'
+                status text NOT NULL DEFAULT 'ACTIVE',
+                source_name text,
+                source_type text NOT NULL DEFAULT 'LEGACY',
+                authority text,
+                owner text,
+                source_uri text,
+                trust_level text NOT NULL DEFAULT 'UNVERIFIED',
+                verified_at timestamptz,
+                valid_from timestamptz,
+                valid_to timestamptz,
+                version_no integer NOT NULL DEFAULT 1,
+                lifecycle_status text NOT NULL DEFAULT 'PUBLISHED',
+                supersedes_document_id uuid
             )
             """
         )
