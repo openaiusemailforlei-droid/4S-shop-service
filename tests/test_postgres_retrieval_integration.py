@@ -116,7 +116,10 @@ async def db_session():
                'aftersales', 'Other tenant brake manual', 'ACTIVE'),
               ('ffffffff-ffff-4fff-8fff-ffffffffffff',
                '11111111-1111-4111-8111-111111111111',
-               'sales', 'Vehicle sales guide', 'ACTIVE')
+               'sales', 'Vehicle sales guide', 'ACTIVE'),
+              ('abababab-abab-4aba-8aba-abababababab',
+               '11111111-1111-4111-8111-111111111111',
+               'aftersales', 'Unapproved brake draft', 'ACTIVE')
             """
         )
         await connection.exec_driver_sql(
@@ -135,7 +138,11 @@ async def db_session():
               ('34343434-3434-4343-8343-343434343434',
                'ffffffff-ffff-4fff-8fff-ffffffffffff',
                '11111111-1111-4111-8111-111111111111',
-               'sales', 0, 'Vehicle sales and customer quotation information.')
+               'sales', 0, 'Vehicle sales and customer quotation information.'),
+              ('45454545-4545-4545-8545-454545454545',
+               'abababab-abab-4aba-8aba-abababababab',
+               '11111111-1111-4111-8111-111111111111',
+               'aftersales', 0, 'Brake inspection draft content must not be retrieved.')
             """
         )
 
@@ -158,6 +165,8 @@ async def test_postgres_hybrid_retrieval_enforces_tenant_domain_and_permissions(
         "12121212-1212-4212-8212-121212121212"
     ]
     assert knowledge_results[0]["title"] == "Brake service manual"
+    assert knowledge_results[0]["trust_level"] == "UNVERIFIED"
+    assert knowledge_results[0]["lifecycle_status"] == "PUBLISHED"
 
     skills = SkillRetriever(db_session)
     skill_results = await skills.search(
