@@ -67,6 +67,17 @@ class KnowledgeService:
         content: str,
         metadata: dict | None = None,
         source_name: str | None = None,
+        source_type: str = "UNKNOWN",
+        authority: str | None = None,
+        owner: str | None = None,
+        source_uri: str | None = None,
+        trust_level: str = "UNVERIFIED",
+        verified_at: str | None = None,
+        valid_from: str | None = None,
+        valid_to: str | None = None,
+        version_no: int = 1,
+        lifecycle_status: str = "REVIEW",
+        supersedes_document_id: str | None = None,
     ) -> dict:
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
         existing = await self.session.execute(
@@ -89,10 +100,16 @@ class KnowledgeService:
             await self.session.execute(
                 text("""
                     INSERT INTO knowledge.document(
-                        document_id,tenant_id,domain,title,source_name,content_hash,metadata
+                        document_id,tenant_id,domain,title,source_name,content_hash,metadata,
+                        source_type,authority,owner,source_uri,trust_level,verified_at,
+                        valid_from,valid_to,version_no,lifecycle_status,supersedes_document_id
                     )
                     VALUES(:id,CAST(:tenant AS uuid),:domain,:title,:source,:hash,
-                           CAST(:metadata AS jsonb))
+                           CAST(:metadata AS jsonb),:source_type,:authority,:owner,:source_uri,
+                           :trust_level,CAST(:verified_at AS timestamptz),
+                           CAST(:valid_from AS timestamptz),CAST(:valid_to AS timestamptz),
+                           :version_no,:lifecycle_status,
+                           CAST(:supersedes_document_id AS uuid))
                 """),
                 {
                     "id": document_id,
@@ -102,6 +119,17 @@ class KnowledgeService:
                     "source": source_name,
                     "hash": digest,
                     "metadata": json.dumps(metadata or {}),
+                    "source_type": source_type,
+                    "authority": authority,
+                    "owner": owner,
+                    "source_uri": source_uri,
+                    "trust_level": trust_level,
+                    "verified_at": verified_at,
+                    "valid_from": valid_from,
+                    "valid_to": valid_to,
+                    "version_no": version_no,
+                    "lifecycle_status": lifecycle_status,
+                    "supersedes_document_id": supersedes_document_id,
                 },
             )
             for index, chunk in enumerate(chunks):
@@ -191,6 +219,24 @@ class KnowledgeService:
         )
         return {"indexed": len(rows), "remaining": int(remaining.scalar_one())}
 
+    async def publish_document(
+        self, tenant_id: str, document_id: str, lifecycle_status: str
+    ) -> bool:
+        if lifecycle_status not in {"PUBLISHED", "REVOKED", "EXPIRED"}:
+            raise ValueError("lifecycle_status must be PUBLISHED, REVOKED or EXPIRED")
+        result = await self.session.execute(
+            text("""
+                UPDATE knowledge.document
+                SET lifecycle_status=:status
+                WHERE tenant_id=CAST(:tenant AS uuid)
+                  AND document_id=CAST(:document_id AS uuid)
+                  AND lifecycle_status IN ('DRAFT', 'REVIEW', 'PUBLISHED')
+            """),
+            {"tenant": tenant_id, "document_id": document_id, "status": lifecycle_status},
+        )
+        await self.session.commit()
+        return result.rowcount == 1
+
     async def search(
         self,
         tenant_id: str,
@@ -216,6 +262,9 @@ class KnowledgeService:
                     WHERE c.tenant_id=CAST(:tenant AS uuid)
                       AND d.tenant_id=CAST(:tenant AS uuid)
                       AND d.status='ACTIVE'
+                      AND d.lifecycle_status='PUBLISHED'
+                      AND (d.valid_from IS NULL OR d.valid_from <= now())
+                      AND (d.valid_to IS NULL OR d.valid_to > now())
                       AND (CAST(:domain AS text) IS NULL OR c.domain=CAST(:domain AS text))
                 ),
                 lexical AS (
@@ -258,9 +307,13 @@ class KnowledgeService:
                     GROUP BY chunk_id
                 )
                 SELECT e.chunk_id::text, e.document_id::text, e.title, e.domain,
-                       e.chunk_index, e.content, fused.score
+                       e.chunk_index, e.content, fused.score,
+                       d.source_name, d.source_type, d.authority, d.owner, d.source_uri,
+                       d.trust_level, d.verified_at, d.version_no, d.lifecycle_status,
+                       d.valid_from, d.valid_to, d.supersedes_document_id::text
                 FROM fused
                 JOIN eligible e ON e.chunk_id=fused.chunk_id
+                JOIN knowledge.document d ON d.document_id=e.document_id
                 ORDER BY fused.score DESC, e.document_id, e.chunk_index
                 LIMIT :limit
             """),
