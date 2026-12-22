@@ -216,7 +216,7 @@ class KnowledgeService:
                     WHERE c.tenant_id=CAST(:tenant AS uuid)
                       AND d.tenant_id=CAST(:tenant AS uuid)
                       AND d.status='ACTIVE'
-                      AND (:domain IS NULL OR c.domain=:domain)
+                      AND (CAST(:domain AS text) IS NULL OR c.domain=CAST(:domain AS text))
                 ),
                 lexical AS (
                     SELECT e.chunk_id,
@@ -235,7 +235,7 @@ class KnowledgeService:
                     SELECT e.chunk_id,
                            e.embedding <=> CAST(:embedding AS vector) AS distance
                     FROM eligible e
-                    WHERE :embedding IS NOT NULL AND e.embedding IS NOT NULL
+                    WHERE CAST(:embedding AS vector) IS NOT NULL AND e.embedding IS NOT NULL
                     ORDER BY e.embedding <=> CAST(:embedding AS vector), e.chunk_id
                     LIMIT :candidate_limit
                 ),
