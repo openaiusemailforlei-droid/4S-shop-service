@@ -97,7 +97,7 @@ class DurableWorkflowRepository:
                   AND p.status NOT IN ('SUCCEEDED','SKIPPED')
               )
             ORDER BY s.sequence_no
-            FOR UPDATE OF s SKIP LOCKED LIMIT 1
+            LIMIT 1 FOR UPDATE OF s SKIP LOCKED
           )
           UPDATE workflow.workflow_step s
           SET status='RUNNING',attempt_count=s.attempt_count+1,
@@ -373,7 +373,7 @@ class DurableWorkflowRepository:
                    (status='COMPENSATING' AND lease_expires_at<now()))
               AND (next_attempt_at IS NULL OR next_attempt_at<=now())
               AND (lease_expires_at IS NULL OR lease_expires_at<now())
-            ORDER BY sequence_no FOR UPDATE SKIP LOCKED LIMIT 1
+            ORDER BY sequence_no LIMIT 1 FOR UPDATE SKIP LOCKED
           )
           UPDATE workflow.saga_step s
           SET status='COMPENSATING',attempt_count=attempt_count+1,
