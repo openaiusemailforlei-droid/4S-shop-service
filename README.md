@@ -49,19 +49,34 @@ API 文档：http://127.0.0.1:8000/docs
 | PATCH /api/v1/knowledge/documents/{document_id}/lifecycle | 管理员发布、撤销或标记过期 |
 | POST /api/v1/knowledge/search | 仅检索有效期内已发布文档，并返回来源与版本溯源字段 |
 | POST /api/v1/knowledge/embeddings/reindex | 管理员补齐历史知识块向量 |
-| /api/v1/workflows | 持久化 Workflow 创建、读取和状态转换 |
+| /api/v1/workflows | Workflow 创建、读取、状态转换、步骤、Checkpoint、人工任务和补偿启动 |
 
 Registry 和知识向量重建接口要求 `X-Registry-Admin-Token`。Agent、会话、知识库和 Workflow API 需要可信 Principal。默认不信任客户端身份 Header；只有显式设置 `ALLOW_DEV_IDENTITY_HEADERS=true` 且 `APP_ENV=local` 时才允许本地开发 Header。生产必须接入 OIDC/JWT 或网关认证中间件，并把验证后的 Principal 写入 `request.state.principal`。
 
 ## 数据库迁移
 
-按顺序执行 `database/schema.sql`、`0002_skill_registry.sql` 至 `0008_conversation_context.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式执行尚未应用的迁移：
+按顺序执行 `database/schema.sql`、`0002_skill_registry.sql` 至 `0009_durable_workflow_saga.sql`。空 volume 首次启动由 Compose 初始化脚本执行；已有 volume 必须显式执行尚未应用的迁移：
 
 ```bash
 docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0008_conversation_context.sql
+docker compose exec -T postgres psql -U app -d four_s_shop < database/migrations/0009_durable_workflow_saga.sql
 ```
 
 不要删除持久化 volume 来强制执行迁移。生产建议使用 Alembic 或等效受控迁移流程。
+
+## Durable Workflow 与 Saga
+
+迁移 `0009_durable_workflow_saga.sql` 增加 Workflow Step、Checkpoint、Human Task、Saga Instance/Step、Workflow Event 和 Outbox 表。Workflow 支持等待用户、等待审批、等待外部事件、重试、补偿中及补偿失败等状态。
+
+- `POST /api/v1/workflows/{workflow_id}/steps`：登记有序步骤、幂等键和补偿 Tool。
+- `POST /api/v1/workflows/{workflow_id}/checkpoints`：保存恢复快照。
+- `POST /api/v1/workflows/{workflow_id}/human-tasks`：挂起流程并创建人工任务。
+- `POST /api/v1/workflows/human-tasks/{human_task_id}/resolve`：人工审批/补充信息后记录决定；批准会写入恢复 Outbox 事件。
+- `POST /api/v1/workflows/{workflow_id}/compensate`：为已成功的副作用步骤创建反向 Saga 步骤。
+
+`DurableWorkflowRepository.claim_next_step` 使用 PostgreSQL 行锁与 `SKIP LOCKED` 领取步骤；步骤执行器必须以持久化 idempotency key 调用真实 Tool，并在外部调用成功后提交结果。补偿执行同样由 worker 领取 Saga step。数据库状态与 Outbox 事件在同一事务内写入，后续需要 Outbox Publisher/Worker 消费事件。
+
+**当前边界：** 本阶段实现的是 Durable Workflow 的持久化模型与执行原语，并非完整后台 Worker。还没有接入真实 MCP Tool 的统一步骤执行器、Outbox Publisher、定时恢复调度、自动失败触发补偿、人工任务 Inbox 查询，以及真实业务系统的补偿合同。未完成这些部分前，不应开放有副作用的生产 Tool。
 
 ## 会话上下文管理
 

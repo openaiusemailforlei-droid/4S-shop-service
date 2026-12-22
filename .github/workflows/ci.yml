@@ -35,6 +35,23 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Apply database schema and migrations
+        env:
+          PGPASSWORD: app
+        run: |
+          for migration in \
+            database/schema.sql \
+            database/migrations/0002_skill_registry.sql \
+            database/migrations/0003_runtime_platform.sql \
+            database/migrations/0004_skill_dense_search.sql \
+            database/migrations/0005_knowledge_dense_search.sql \
+            database/migrations/0006_knowledge_source_governance.sql \
+            database/migrations/0007_knowledge_lifecycle_history.sql \
+            database/migrations/0008_conversation_context.sql \
+            database/migrations/0009_durable_workflow_saga.sql
+          do
+            psql -h localhost -U app -d four_s_shop_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - name: Run unit and PostgreSQL integration tests
         run: pytest -q
       - name: Run Ruff
