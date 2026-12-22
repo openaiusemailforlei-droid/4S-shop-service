@@ -81,6 +81,8 @@ pytest -q
 ruff check .
 ```
 
+CI 使用 PostgreSQL 16 + pgvector 服务容器，并设置 `TEST_DATABASE_URL` 执行真实数据库检索集成测试。该测试直接调用 KnowledgeService 与 SkillRetriever 的 SQL，验证知识租户/领域隔离以及 Skill 领域/权限过滤。开发者本地如需运行该集成测试，请先启动 pgvector PostgreSQL，并设置 `TEST_DATABASE_URL=postgresql+asyncpg://...`；未设置时该集成测试会跳过，普通单元测试仍可运行。评测数据集标注规范见 `docs/evaluation/retrieval-dataset.md`。
+
 ## 当前明确边界
 
 1. LLM 未配置、MCP Server 未启用或连接失败时明确报错，不模拟成功。

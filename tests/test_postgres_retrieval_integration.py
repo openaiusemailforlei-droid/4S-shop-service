@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import os
+
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.knowledge.service import KnowledgeService
+from app.skills.retriever import SkillRetriever
+
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not DATABASE_URL,
+    reason="TEST_DATABASE_URL is required for PostgreSQL/pgvector integration tests",
+)
+
+TENANT_A = "11111111-1111-4111-8111-111111111111"
+TENANT_B = "22222222-2222-4222-8222-222222222222"
+
+
+@pytest.fixture
+async def db_session():
+    engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
+    async with engine.begin() as connection:
+        await connection.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
+        await connection.exec_driver_sql("CREATE SCHEMA IF NOT EXISTS registry")
+        await connection.exec_driver_sql("CREATE SCHEMA IF NOT EXISTS knowledge")
+        await connection.exec_driver_sql(
+            """
+            CREATE TABLE IF NOT EXISTS registry.skill_definition (
+                skill_id uuid PRIMARY KEY,
+                skill_key text NOT NULL UNIQUE,
+                domain text NOT NULL,
+                name text NOT NULL,
+                description text NOT NULL,
+                keywords text[] NOT NULL DEFAULT '{}',
+                required_permissions text[] NOT NULL DEFAULT '{}',
+                risk_level text NOT NULL DEFAULT 'R0',
+                current_version integer,
+                status text NOT NULL DEFAULT 'PUBLISHED',
+                embedding vector(1536)
+            )
+            """
+        )
+        await connection.exec_driver_sql(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge.document (
+                document_id uuid PRIMARY KEY,
+                tenant_id uuid NOT NULL,
+                domain text NOT NULL,
+                title text NOT NULL,
+                status text NOT NULL DEFAULT 'ACTIVE'
+            )
+            """
+        )
+        await connection.exec_driver_sql(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge.document_chunk (
+                chunk_id uuid PRIMARY KEY,
+                document_id uuid NOT NULL REFERENCES knowledge.document(document_id)
+                    ON DELETE CASCADE,
+                tenant_id uuid NOT NULL,
+                domain text NOT NULL,
+                chunk_index integer NOT NULL,
+                content text NOT NULL,
+                embedding vector(1536),
+                created_at timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        await connection.exec_driver_sql("TRUNCATE registry.skill_definition CASCADE")
+        await connection.exec_driver_sql("TRUNCATE knowledge.document_chunk CASCADE")
+        await connection.exec_driver_sql("TRUNCATE knowledge.document CASCADE")
+        await connection.exec_driver_sql(
+            """
+            INSERT INTO registry.skill_definition(
+                skill_id, skill_key, domain, name, description, keywords,
+                required_permissions, risk_level, current_version, status
+            ) VALUES
+              ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+               'aftersales.brake_inspection', 'aftersales', 'Brake inspection',
+               'Inspect brake pads and discs', ARRAY['brake','inspection'],
+               ARRAY['aftersales.read'], 'R0', 1, 'PUBLISHED'),
+              ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+               'sales.vehicle_search', 'sales', 'Vehicle search',
+               'Search available vehicles', ARRAY['vehicle','inventory'],
+               ARRAY['sales.read'], 'R0', 1, 'PUBLISHED'),
+              ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+               'aftersales.private_skill', 'aftersales', 'Private brake workflow',
+               'Restricted brake workflow', ARRAY['brake'],
+               ARRAY['aftersales.admin'], 'R1', 1, 'PUBLISHED')
+            """
+        )
+        await connection.exec_driver_sql(
+            """
+            INSERT INTO knowledge.document(document_id, tenant_id, domain, title, status)
+            VALUES
+              ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+               '11111111-1111-4111-8111-111111111111',
+               'aftersales', 'Brake service manual', 'ACTIVE'),
+              ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+               '22222222-2222-4222-8222-222222222222',
+               'aftersales', 'Other tenant brake manual', 'ACTIVE'),
+              ('ffffffff-ffff-4fff-8fff-ffffffffffff',
+               '11111111-1111-4111-8111-111111111111',
+               'sales', 'Vehicle sales guide', 'ACTIVE')
+            """
+        )
+        await connection.exec_driver_sql(
+            """
+            INSERT INTO knowledge.document_chunk(
+                chunk_id, document_id, tenant_id, domain, chunk_index, content
+            ) VALUES
+              ('12121212-1212-4212-8212-121212121212',
+               'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+               '11111111-1111-4111-8111-111111111111',
+               'aftersales', 0, 'Brake inspection checks pad thickness and disc wear.'),
+              ('23232323-2323-4232-8232-232323232323',
+               'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+               '22222222-2222-4222-8222-222222222222',
+               'aftersales', 0, 'Brake inspection information for another tenant.'),
+              ('34343434-3434-4343-8343-343434343434',
+               'ffffffff-ffff-4fff-8fff-ffffffffffff',
+               '11111111-1111-4111-8111-111111111111',
+               'sales', 0, 'Vehicle sales and customer quotation information.')
+            """
+        )
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        yield session
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_postgres_hybrid_retrieval_enforces_tenant_domain_and_permissions(db_session):
+    knowledge = KnowledgeService(db_session)
+    knowledge_results = await knowledge.search(
+        tenant_id=TENANT_A,
+        query="brake inspection",
+        domain="aftersales",
+        limit=10,
+    )
+    assert [item["chunk_id"] for item in knowledge_results] == [
+        "12121212-1212-4212-8212-121212121212"
+    ]
+    assert knowledge_results[0]["title"] == "Brake service manual"
+
+    skills = SkillRetriever(db_session)
+    skill_results = await skills.search(
+        query="brake inspection",
+        domain="aftersales",
+        permissions={"aftersales.read"},
+        limit=10,
+    )
+    assert [item["skill_key"] for item in skill_results] == [
+        "aftersales.brake_inspection"
+    ]
+    assert all(item["domain"] == "aftersales" for item in skill_results)
