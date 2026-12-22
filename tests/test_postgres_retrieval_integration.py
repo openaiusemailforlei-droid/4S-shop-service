@@ -68,6 +68,20 @@ async def db_session():
         )
         await connection.exec_driver_sql(
             """
+            CREATE TABLE IF NOT EXISTS knowledge.document_lifecycle_history (
+                history_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                tenant_id uuid NOT NULL,
+                document_id uuid NOT NULL REFERENCES knowledge.document(document_id)
+                    ON DELETE CASCADE,
+                from_status text,
+                to_status text NOT NULL,
+                changed_by text,
+                changed_at timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        await connection.exec_driver_sql(
+            """
             CREATE TABLE IF NOT EXISTS knowledge.document_chunk (
                 chunk_id uuid PRIMARY KEY,
                 document_id uuid NOT NULL REFERENCES knowledge.document(document_id)
@@ -82,6 +96,7 @@ async def db_session():
             """
         )
         await connection.exec_driver_sql("TRUNCATE registry.skill_definition CASCADE")
+        await connection.exec_driver_sql("TRUNCATE knowledge.document_lifecycle_history CASCADE")
         await connection.exec_driver_sql("TRUNCATE knowledge.document_chunk CASCADE")
         await connection.exec_driver_sql("TRUNCATE knowledge.document CASCADE")
         await connection.exec_driver_sql(
@@ -186,3 +201,73 @@ async def test_postgres_hybrid_retrieval_enforces_tenant_domain_and_permissions(
         "aftersales.brake_inspection"
     ]
     assert all(item["domain"] == "aftersales" for item in skill_results)
+
+
+@pytest.mark.asyncio
+async def test_publishing_new_source_version_expires_previous_and_audits(db_session):
+    await db_session.execute(
+        __import__("sqlalchemy").text(
+            """
+            INSERT INTO knowledge.document(
+                document_id, tenant_id, domain, title, status, source_uri,
+                version_no, lifecycle_status
+            ) VALUES
+              ('abababab-abab-4aba-8aba-abababababac',
+               CAST(:tenant AS uuid), 'aftersales', 'Brake manual v1', 'ACTIVE',
+               'https://docs.example/brake-manual', 1, 'PUBLISHED'),
+              ('abababab-abab-4aba-8aba-abababababad',
+               CAST(:tenant AS uuid), 'aftersales', 'Brake manual v2', 'ACTIVE',
+               'https://docs.example/brake-manual', 2, 'REVIEW')
+            """
+        ),
+        {"tenant": TENANT_A},
+    )
+    await db_session.commit()
+
+    service = KnowledgeService(db_session)
+    updated = await service.publish_document(
+        TENANT_A,
+        "abababab-abab-4aba-8aba-abababababad",
+        "PUBLISHED",
+        changed_by="integration-test",
+    )
+    assert updated is True
+
+    states = (
+        await db_session.execute(
+            __import__("sqlalchemy").text(
+                """
+                SELECT title, lifecycle_status
+                FROM knowledge.document
+                WHERE tenant_id=CAST(:tenant AS uuid)
+                  AND source_uri='https://docs.example/brake-manual'
+                ORDER BY version_no
+                """
+            ),
+            {"tenant": TENANT_A},
+        )
+    ).all()
+    assert [(row[0], row[1]) for row in states] == [
+        ("Brake manual v1", "EXPIRED"),
+        ("Brake manual v2", "PUBLISHED"),
+    ]
+
+    history = (
+        await db_session.execute(
+            __import__("sqlalchemy").text(
+                """
+                SELECT from_status, to_status, changed_by
+                FROM knowledge.document_lifecycle_history
+                WHERE tenant_id=CAST(:tenant AS uuid)
+                ORDER BY changed_at, history_id
+                """
+            ),
+            {"tenant": TENANT_A},
+        )
+    ).all()
+    assert ("PUBLISHED", "EXPIRED", "integration-test") in [
+        (row[0], row[1], row[2]) for row in history
+    ]
+    assert ("REVIEW", "PUBLISHED", "integration-test") in [
+        (row[0], row[1], row[2]) for row in history
+    ]
