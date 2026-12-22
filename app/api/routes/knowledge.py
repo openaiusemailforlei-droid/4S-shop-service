@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -21,6 +21,20 @@ class IngestRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2_000_000)
     metadata: dict[str, Any] = Field(default_factory=dict)
     source_name: str | None = Field(default=None, max_length=1000)
+    source_type: str = Field(default="UNKNOWN", min_length=1, max_length=40)
+    authority: str | None = Field(default=None, max_length=120)
+    owner: str | None = Field(default=None, max_length=160)
+    source_uri: str | None = Field(default=None, max_length=2000)
+    trust_level: Literal["AUTHORITATIVE", "VERIFIED", "UNVERIFIED", "UNTRUSTED"] = "UNVERIFIED"
+    verified_at: str | None = None
+    valid_from: str | None = None
+    valid_to: str | None = None
+    version_no: int = Field(default=1, ge=1)
+    supersedes_document_id: str | None = None
+
+
+class LifecycleRequest(BaseModel):
+    lifecycle_status: Literal["PUBLISHED", "REVOKED", "EXPIRED"]
 
 
 class SearchRequest(BaseModel):
@@ -79,7 +93,36 @@ async def ingest(
         payload.content,
         payload.metadata,
         payload.source_name,
+        payload.source_type,
+        payload.authority,
+        payload.owner,
+        payload.source_uri,
+        payload.trust_level,
+        payload.verified_at,
+        payload.valid_from,
+        payload.valid_to,
+        payload.version_no,
+        "REVIEW",
+        payload.supersedes_document_id,
     )
+
+
+@router.patch(
+    "/documents/{document_id}/lifecycle",
+    dependencies=[Depends(require_registry_admin)],
+)
+async def update_document_lifecycle(
+    document_id: str,
+    payload: LifecycleRequest,
+    service: Service,
+    principal: Annotated[Principal, Depends(require_principal)],
+):
+    updated = await service.publish_document(
+        principal.tenant_id, document_id, payload.lifecycle_status
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Document not found or lifecycle transition rejected")
+    return {"document_id": document_id, "lifecycle_status": payload.lifecycle_status}
 
 
 @router.post("/search")
