@@ -79,6 +79,29 @@ class KnowledgeService:
         lifecycle_status: str = "REVIEW",
         supersedes_document_id: str | None = None,
     ) -> dict:
+        if supersedes_document_id:
+            predecessor_result = await self.session.execute(
+                text("""
+                    SELECT tenant_id::text, domain, source_uri, version_no
+                    FROM knowledge.document
+                    WHERE document_id=CAST(:document_id AS uuid)
+                """),
+                {"document_id": supersedes_document_id},
+            )
+            predecessor = predecessor_result.mappings().first()
+            if (
+                predecessor is None
+                or predecessor["tenant_id"] != tenant_id
+                or predecessor["domain"] != domain
+                or not source_uri
+                or predecessor["source_uri"] != source_uri
+                or version_no <= predecessor["version_no"]
+            ):
+                raise ValueError(
+                    "supersedes_document_id must reference an earlier version "
+                    "of the same tenant, domain and source_uri"
+                )
+
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
         existing = await self.session.execute(
             text("""

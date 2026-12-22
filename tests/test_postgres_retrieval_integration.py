@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.knowledge.service import KnowledgeService
@@ -206,7 +207,7 @@ async def test_postgres_hybrid_retrieval_enforces_tenant_domain_and_permissions(
 @pytest.mark.asyncio
 async def test_publishing_new_source_version_expires_previous_and_audits(db_session):
     await db_session.execute(
-        __import__("sqlalchemy").text(
+        text(
             """
             INSERT INTO knowledge.document(
                 document_id, tenant_id, domain, title, status, source_uri,
@@ -271,3 +272,18 @@ async def test_publishing_new_source_version_expires_previous_and_audits(db_sess
     assert ("REVIEW", "PUBLISHED", "integration-test") in [
         (row[0], row[1], row[2]) for row in history
     ]
+
+
+@pytest.mark.asyncio
+async def test_ingestion_rejects_cross_tenant_superseded_document(db_session):
+    service = KnowledgeService(db_session)
+    with pytest.raises(ValueError, match="same tenant, domain and source_uri"):
+        await service.ingest_text(
+            tenant_id=TENANT_A,
+            domain="aftersales",
+            title="Invalid cross-tenant successor",
+            content="A new service manual version with distinct content.",
+            source_uri="https://docs.example/other-tenant-manual",
+            version_no=2,
+            supersedes_document_id="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        )
