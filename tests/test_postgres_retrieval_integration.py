@@ -124,6 +124,13 @@ async def db_session():
         )
         await connection.exec_driver_sql(
             """
+            UPDATE knowledge.document
+            SET lifecycle_status='REVIEW'
+            WHERE document_id='abababab-abab-4aba-8aba-abababababab'
+            """
+        )
+        await connection.exec_driver_sql(
+            """
             INSERT INTO knowledge.document_chunk(
                 chunk_id, document_id, tenant_id, domain, chunk_index, content
             ) VALUES
