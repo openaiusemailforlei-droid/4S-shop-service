@@ -47,22 +47,22 @@ async def chat(
     if await conversations.get_owned(principal, conversation_id) is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
 
+    turn_id = str(uuid4())
+    await conversations.append_message(
+        principal, conversation_id, "user", payload.message, turn_id=turn_id
+    )
     history = await conversations.recent_messages(principal, conversation_id, limit=100)
     summary = await conversations.get_summary(principal, conversation_id)
     context = ConversationContextBuilder(
         max_tokens=settings.conversation_context_max_tokens,
         summary_reserve=settings.conversation_summary_reserve_tokens,
     ).build(history, summary)
-    turn_id = str(uuid4())
-    await conversations.append_message(
-        principal, conversation_id, "user", payload.message, turn_id=turn_id
-    )
     await conversations.save_context_snapshot(
         principal,
         conversation_id,
         {
             "summary": context.summary,
-            "messages": context.messages + [{"role": "user", "content": payload.message}],
+            "messages": context.messages,
             "omitted_messages": context.omitted_messages,
         },
         context.estimated_tokens,
