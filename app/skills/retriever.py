@@ -47,7 +47,7 @@ class SkillRetriever:
                            d.embedding
                     FROM registry.skill_definition d
                     WHERE d.status = 'PUBLISHED'
-                      AND (:domain IS NULL OR d.domain = :domain)
+                      AND (CAST(:domain AS text) IS NULL OR d.domain = CAST(:domain AS text))
                       AND d.required_permissions <@ CAST(:permissions AS text[])
                 ),
                 lexical AS (
@@ -75,7 +75,7 @@ class SkillRetriever:
                     SELECT e.skill_key,
                            e.embedding <=> CAST(:embedding AS vector) AS distance
                     FROM eligible e
-                    WHERE :embedding IS NOT NULL AND e.embedding IS NOT NULL
+                    WHERE CAST(:embedding AS vector) IS NOT NULL AND e.embedding IS NOT NULL
                     ORDER BY e.embedding <=> CAST(:embedding AS vector), e.skill_key
                     LIMIT :candidate_limit
                 ),
