@@ -119,7 +119,10 @@ async def update_document_lifecycle(
     principal: Annotated[Principal, Depends(require_principal)],
 ):
     updated = await service.publish_document(
-        principal.tenant_id, document_id, payload.lifecycle_status
+        principal.tenant_id,
+        document_id,
+        payload.lifecycle_status,
+        changed_by=principal.user_id,
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Document not found or lifecycle transition rejected")

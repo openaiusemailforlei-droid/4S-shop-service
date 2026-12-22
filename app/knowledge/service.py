@@ -220,22 +220,130 @@ class KnowledgeService:
         return {"indexed": len(rows), "remaining": int(remaining.scalar_one())}
 
     async def publish_document(
-        self, tenant_id: str, document_id: str, lifecycle_status: str
+        self,
+        tenant_id: str,
+        document_id: str,
+        lifecycle_status: str,
+        changed_by: str | None = None,
     ) -> bool:
+        """Apply a tenant-scoped lifecycle transition and retain an audit trail.
+
+        Publishing a version atomically expires any other published version with
+        the same tenant, domain and non-null source URI.
+        """
         if lifecycle_status not in {"PUBLISHED", "REVOKED", "EXPIRED"}:
             raise ValueError("lifecycle_status must be PUBLISHED, REVOKED or EXPIRED")
-        result = await self.session.execute(
-            text("""
-                UPDATE knowledge.document
-                SET lifecycle_status=:status
-                WHERE tenant_id=CAST(:tenant AS uuid)
-                  AND document_id=CAST(:document_id AS uuid)
-                  AND lifecycle_status IN ('DRAFT', 'REVIEW', 'PUBLISHED')
-            """),
-            {"tenant": tenant_id, "document_id": document_id, "status": lifecycle_status},
-        )
-        await self.session.commit()
-        return result.rowcount == 1
+        try:
+            current_result = await self.session.execute(
+                text("""
+                    SELECT document_id::text, domain, source_uri, lifecycle_status
+                    FROM knowledge.document
+                    WHERE tenant_id=CAST(:tenant AS uuid)
+                      AND document_id=CAST(:document_id AS uuid)
+                    FOR UPDATE
+                """),
+                {"tenant": tenant_id, "document_id": document_id},
+            )
+            current = current_result.mappings().first()
+            if current is None or current["lifecycle_status"] not in {
+                "DRAFT", "REVIEW", "PUBLISHED"
+            }:
+                await self.session.rollback()
+                return False
+
+            # Serialize publication for the same logical source to avoid two
+            # concurrent versions remaining published.
+            if lifecycle_status == "PUBLISHED" and current["source_uri"]:
+                lock_key = f'{tenant_id}:{current["domain"]}:{current["source_uri"]}'
+                await self.session.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+                    {"lock_key": lock_key},
+                )
+                previous_result = await self.session.execute(
+                    text("""
+                        SELECT document_id::text, lifecycle_status
+                        FROM knowledge.document
+                        WHERE tenant_id=CAST(:tenant AS uuid)
+                          AND domain=:domain
+                          AND source_uri=:source_uri
+                          AND document_id<>CAST(:document_id AS uuid)
+                          AND lifecycle_status='PUBLISHED'
+                        FOR UPDATE
+                    """),
+                    {
+                        "tenant": tenant_id,
+                        "domain": current["domain"],
+                        "source_uri": current["source_uri"],
+                        "document_id": document_id,
+                    },
+                )
+                previous = previous_result.mappings().all()
+                for item in previous:
+                    await self.session.execute(
+                        text("""
+                            INSERT INTO knowledge.document_lifecycle_history(
+                                tenant_id, document_id, from_status, to_status, changed_by
+                            ) VALUES (
+                                CAST(:tenant AS uuid), CAST(:document_id AS uuid),
+                                :from_status, 'EXPIRED', :changed_by
+                            )
+                        """),
+                        {
+                            "tenant": tenant_id,
+                            "document_id": item["document_id"],
+                            "from_status": item["lifecycle_status"],
+                            "changed_by": changed_by,
+                        },
+                    )
+                if previous:
+                    await self.session.execute(
+                        text("""
+                            UPDATE knowledge.document
+                            SET lifecycle_status='EXPIRED'
+                            WHERE tenant_id=CAST(:tenant AS uuid)
+                              AND domain=:domain AND source_uri=:source_uri
+                              AND document_id<>CAST(:document_id AS uuid)
+                              AND lifecycle_status='PUBLISHED'
+                        """),
+                        {
+                            "tenant": tenant_id,
+                            "domain": current["domain"],
+                            "source_uri": current["source_uri"],
+                            "document_id": document_id,
+                        },
+                    )
+
+            await self.session.execute(
+                text("""
+                    INSERT INTO knowledge.document_lifecycle_history(
+                        tenant_id, document_id, from_status, to_status, changed_by
+                    ) VALUES (
+                        CAST(:tenant AS uuid), CAST(:document_id AS uuid),
+                        :from_status, :to_status, :changed_by
+                    )
+                """),
+                {
+                    "tenant": tenant_id,
+                    "document_id": document_id,
+                    "from_status": current["lifecycle_status"],
+                    "to_status": lifecycle_status,
+                    "changed_by": changed_by,
+                },
+            )
+            await self.session.execute(
+                text("""
+                    UPDATE knowledge.document
+                    SET lifecycle_status=:status
+                    WHERE tenant_id=CAST(:tenant AS uuid)
+                      AND document_id=CAST(:document_id AS uuid)
+                """),
+                {"tenant": tenant_id, "document_id": document_id, "status": lifecycle_status},
+            )
+            await self.session.commit()
+            return True
+        except Exception:
+            await self.session.rollback()
+            raise
 
     async def search(
         self,
