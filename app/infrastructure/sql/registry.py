@@ -13,7 +13,7 @@ class SQLRegistry:
     """Loads named SQL statements from app/sql and exposes them by stable SQL ID."""
 
     def __init__(self, root: Path | None = None) -> None:
-        self.root = root or Path(__file__).resolve().parents[1] / "sql"
+        self.root = root or Path(__file__).resolve().parents[2] / "sql"
         self._statements: dict[str, TextClause] = {}
         self.reload()
 
