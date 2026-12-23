@@ -9,6 +9,7 @@ class Principal:
     dealership_id: str
     user_id: str
     permissions: frozenset[str]
+    roles: frozenset[str] = frozenset()
 
 async def require_principal(
     request: Request,
