@@ -167,3 +167,14 @@ INSERT INTO knowledge_chunk(document_id, knowledge_base_id, chunk_index, content
 ('00000000-0000-4000-8000-000000000005', 'engineering-notes', 0,
  'Model Context Protocol standardizes tool discovery and invocation. The host application still owns authentication, authorization, input validation, timeout policy and audit. Default deny is safer than exposing every remote tool. For long-running business workflows, Saga records reversible effects and compensating actions. Compensation is not a database rollback; it is a new business action that semantically reverses an earlier effect.')
 ON CONFLICT (document_id, chunk_index) DO NOTHING;
+
+
+-- Versioned Golden Dataset for reproducible retrieval regression checks.
+INSERT INTO rag_evaluation_case(
+    dataset_version, knowledge_base_id, query_text, expected_terms, enabled
+) VALUES
+('v1', 'engineering-notes', 'LangGraph4j Agent Runtime', 'LangGraph4j,Agent,Runtime,StateGraph', TRUE),
+('v1', 'engineering-notes', 'RAG pipeline LlamaParse', 'RAG,LlamaParse,Milvus,embedding', TRUE),
+('v1', 'engineering-notes', 'MCP tool security', 'MCP,authorization,allowlist,tool', TRUE),
+('v1', 'engineering-notes', 'Saga compensation checkpoint lease', 'Saga,compensating,Checkpoint,lease', TRUE)
+ON CONFLICT (dataset_version, knowledge_base_id, query_text) DO NOTHING;
