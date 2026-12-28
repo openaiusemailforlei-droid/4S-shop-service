@@ -23,6 +23,9 @@
         SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
         FROM agent_task ORDER BY updated_at DESC
     </select>
+    <select id="findAttemptNo" resultType="int">
+        SELECT attempt_no FROM agent_task WHERE id = #{id}
+    </select>
     <select id="findById" resultMap="TaskMap">
         SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
         FROM agent_task WHERE id = #{id}
