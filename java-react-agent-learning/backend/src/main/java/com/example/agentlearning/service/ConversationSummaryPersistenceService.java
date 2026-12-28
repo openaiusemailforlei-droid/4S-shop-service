@@ -18,6 +18,10 @@ public class ConversationSummaryPersistenceService {
     @Transactional
     public void saveNextVersion(String conversationId, String summaryText,
                                 long summarizedThroughMessageId) {
+        String lockedConversationId = summaryMapper.lockConversation(conversationId);
+        if (lockedConversationId == null) {
+            throw new IllegalArgumentException("会话不存在，无法保存摘要版本");
+        }
         ConversationSummary previous = summaryMapper.findByConversationId(conversationId);
         if (previous != null && previous.summarizedThroughMessageId() != null
                 && previous.summarizedThroughMessageId() >= summarizedThroughMessageId) {
