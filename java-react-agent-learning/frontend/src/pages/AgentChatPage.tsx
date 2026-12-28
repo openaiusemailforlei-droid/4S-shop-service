@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Avatar, Button, Card, Input, List, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Input, List, Space, Spin, Tag, Typography } from 'antd';
 import { SendOutlined, UserOutlined, RobotOutlined } from '@ant-design/icons';
 import axios from 'axios';
 
