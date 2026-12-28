@@ -305,7 +305,7 @@ public class ModelCallExecutor {
         Counter costCounter = meterRegistry.find("agent.model.estimated_cost.usd").counter();
         return new UsageSummary((long) inputTokens, (long) outputTokens,
                 costCounter == null ? 0 : costCounter.count(),
-                inputUsdPerMillionTokens > 0 || outputUsdPerMillionTokens > 0);
+                inputUsdPerMillionTokens > 0 && outputUsdPerMillionTokens > 0);
     }
 
     private double sumTokenCounter(String direction) {
