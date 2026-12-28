@@ -190,13 +190,18 @@ npm run dev
 | POST | `/api/agent/graph-demo` | 确定性 Graph 教学演示 |
 | GET | `/api/tasks` | 任务列表 |
 | POST | `/api/tasks` | 创建任务 |
-| POST | `/api/tasks/{id}/actions/{action}` | 任务状态转换 |\n| GET | `/api/tasks/{id}/saga/effects` | 查询任务副作用 |\n| GET | `/api/tasks/{id}/saga/compensations` | 查询补偿记录 |\n| POST | `/api/tasks/{id}/saga/inventory-reservations` | 幂等库存预留演示 |\n| POST | `/api/tasks/{id}/saga/effects/{effectId}/compensate` | 人工执行 Saga 补偿（仅 FAILED 任务） |
+| POST | `/api/tasks/{id}/actions/{action}` | 任务状态转换 |
+| GET | `/api/tasks/{id}/saga/effects` | 查询任务副作用 |
+| GET | `/api/tasks/{id}/saga/compensations` | 查询补偿记录 |
+| POST | `/api/tasks/{id}/saga/inventory-reservations` | 幂等库存预留演示 |
+| POST | `/api/tasks/{id}/saga/effects/{effectId}/compensate` | 人工执行 Saga 补偿（仅 FAILED 任务） |
 | GET | `/api/tasks/{id}/checkpoints` | 查看任务执行 Checkpoint |
 | POST | `/api/knowledge/{baseId}/documents` | 上传文档 |
 | GET | `/api/knowledge/{baseId}/documents` | 文档列表 |
 | GET | `/api/knowledge/{baseId}/search?q=...` | 关键词检索 |
 | DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |
-| POST | `/api/evaluation/retrieval/{baseId}` | 单条检索覆盖率评估 |\n| GET | `/api/evaluation/golden/{baseId}/{version}` | 运行指定版本 Golden Dataset |
+| POST | `/api/evaluation/retrieval/{baseId}` | 单条检索覆盖率评估 |
+| GET | `/api/evaluation/golden/{baseId}/{version}` | 运行指定版本 Golden Dataset |
 | GET | `/api/runtime/overview` | Runtime 运行概览 |
 | GET | `/api/runtime/tools` | 本地 Tool 目录与 MCP 配置状态 |
 
