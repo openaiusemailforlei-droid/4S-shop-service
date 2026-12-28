@@ -202,18 +202,18 @@ npm run dev
 
 ## 尚待继续建设的生产级能力
 
-1. 浏览器主动取消 SSE 请求时的跨层取消传播与工具事件细粒度推送。
+1. Tool 调用开始 / 结束 / 参数摘要 / 错误事件的细粒度 SSE 推送；浏览器取消和服务端流式取消传播已实现。
 2. 长期记忆的语义检索、摘要版本比较、摘要质量评估和人工纠正。
-3. Cross-Encoder Reranker、引用定位和离线 RAG Golden Dataset。
-4. MCP Tool Schema 动态管理、按用户 / 租户授权和审计（当前已有只读目录与客户端配置状态）。
-5. 多实例任务 Lease 的故障演练、跨服务 Saga 补偿、人工介入超时策略和故障注入测试。
+3. Cross-Encoder Reranker、文档页码级引用定位和离线 RAG Golden Dataset。
+4. MCP Tool Schema 动态管理、按用户 / 租户授权和完整调用审计（当前已有只读目录、默认拒绝 allowlist）。
+5. 多实例 Worker 故障演练、跨服务 Saga 补偿、人工介入超时策略和故障注入测试（当前已有数据库租约续期、Checkpoint 和演示补偿）。
 6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
 7. OpenTelemetry Tracing、Token / 成本统计、质量评估和生产告警。
-8. 更完整的集成测试、端到端测试和容器化全栈部署。
+8. 更完整的端到端测试、生产环境密钥管理、镜像扫描和部署编排。
 
 ## CI
 
-仓库配置了 GitHub Actions，分别执行 Java 21 的 `mvn verify` 和 React TypeScript / Vite 构建。只有 GitHub Actions 实际通过后，才能将构建标记为通过。
+GitHub Actions 执行 PostgreSQL schema / seed 初始化、Java 21 的 `mvn verify`、React TypeScript / Vite 构建、Docker Compose 配置检查，以及 Java / React 容器镜像构建。只有对应工作流全部通过后，才能将完整构建标记为通过。
 
 
 <!-- CI trigger: documentation synchronized with the current implementation. -->
