@@ -5,6 +5,7 @@ import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -12,10 +13,7 @@ import static org.bsc.langgraph4j.StateGraph.END;
 import static org.bsc.langgraph4j.StateGraph.START;
 import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
-/**
- * Deterministic graph for learning LangGraph4j State, Node, Edge and execution trace.
- * This is separate from the model-backed execution graph used by the chat API.
- */
+/** Deterministic graph for learning LangGraph4j State, Node, Edge and execution trace. */
 @Service
 public class AgentGraphService {
 
@@ -29,9 +27,16 @@ public class AgentGraphService {
         }
     }
 
-    /** Executes the graph and returns its final state and node execution trace. */
     public GraphDemoResult execute(String userMessage) {
-        AgentRuntimeState finalState = graph.invoke(Map.of(AgentRuntimeState.USER_MESSAGE, userMessage))
+        Map<String, Object> input = Map.of(
+                AgentRuntimeState.USER_MESSAGE, userMessage,
+                AgentRuntimeState.CONTEXT, "",
+                AgentRuntimeState.EXECUTION_TRACE, new ArrayList<String>(),
+                AgentRuntimeState.RESULT, "",
+                AgentRuntimeState.STREAM_ID, "",
+                AgentRuntimeState.STREAMING, false
+        );
+        AgentRuntimeState finalState = graph.invoke(input)
                 .orElseThrow(() -> new IllegalStateException("Graph execution returned no final state"));
 
         Object rawTrace = finalState.value(AgentRuntimeState.EXECUTION_TRACE).orElse(List.of());
@@ -45,20 +50,21 @@ public class AgentGraphService {
         return new StateGraph<>(AgentRuntimeState.SCHEMA, AgentRuntimeState::new)
                 .addNode("validate_input", node_async(state -> {
                     String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
-                    if (message.isBlank()) {
-                        throw new IllegalArgumentException("Message must not be blank");
-                    }
-                    return Map.of(AgentRuntimeState.EXECUTION_TRACE, "validate_input: input accepted");
+                    if (message.isBlank()) throw new IllegalArgumentException("Message must not be blank");
+                    return Map.of(AgentRuntimeState.EXECUTION_TRACE,
+                            AgentRuntimeState.appendTrace(state, "validate_input: input accepted"));
                 }))
                 .addNode("process_request", node_async(state -> {
                     String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
                     return Map.of(
                             AgentRuntimeState.RESULT, "Graph received your request: " + message,
-                            AgentRuntimeState.EXECUTION_TRACE, "process_request: state updated"
+                            AgentRuntimeState.EXECUTION_TRACE,
+                            AgentRuntimeState.appendTrace(state, "process_request: state updated")
                     );
                 }))
                 .addNode("finish", node_async(state -> Map.of(
-                        AgentRuntimeState.EXECUTION_TRACE, "finish: final state prepared"
+                        AgentRuntimeState.EXECUTION_TRACE,
+                        AgentRuntimeState.appendTrace(state, "finish: final state prepared")
                 )))
                 .addEdge(START, "validate_input")
                 .addEdge("validate_input", "process_request")
