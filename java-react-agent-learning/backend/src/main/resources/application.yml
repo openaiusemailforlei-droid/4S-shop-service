@@ -9,11 +9,10 @@ spring:
     username: ${DB_USERNAME:agent}
     password: ${DB_PASSWORD:agent}
     driver-class-name: org.postgresql.Driver
-  servlet:
-    multipart:
-      max-file-size: 2MB
-      max-request-size: 2MB
+  # Keep the app bootable without a paid model key. Set SPRING_AI_MODEL_CHAT=openai to enable it.
   ai:
+    model:
+      chat: ${SPRING_AI_MODEL_CHAT:none}
     openai:
       api-key: ${LLM_API_KEY:}
       base-url: ${LLM_BASE_URL:https://api.openai.com}
@@ -21,16 +20,16 @@ spring:
         options:
           model: ${LLM_MODEL:gpt-4.1-mini}
 
-agent:
-  runtime:
-    model-enabled: ${AGENT_MODEL_ENABLED:false}
-    max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
-
 mybatis:
   mapper-locations: classpath:/mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
     jdbc-type-for-null: 'NULL'
+
+agent:
+  runtime:
+    model-enabled: ${AGENT_MODEL_ENABLED:false}
+    max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
 
 management:
   endpoints:
