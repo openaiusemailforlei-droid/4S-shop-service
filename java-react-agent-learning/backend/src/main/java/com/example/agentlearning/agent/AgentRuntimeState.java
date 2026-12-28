@@ -14,11 +14,13 @@ import java.util.Map;
 public class AgentRuntimeState extends AgentState {
 
     public static final String USER_MESSAGE = "userMessage";
+    public static final String CONTEXT = "context";
     public static final String EXECUTION_TRACE = "executionTrace";
     public static final String RESULT = "result";
 
     public static final Map<String, Channel<?>> SCHEMA = Map.of(
             USER_MESSAGE, Channels.base(() -> ""),
+            CONTEXT, Channels.base(() -> ""),
             EXECUTION_TRACE, Channels.appender(ArrayList::new),
             RESULT, Channels.base(() -> "")
     );
