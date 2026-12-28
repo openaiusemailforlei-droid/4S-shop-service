@@ -76,9 +76,9 @@ public class ConversationSummaryService {
             return previousSummary;
         }
 
-        String prompt = "Previous durable summary:\\n" + previousSummary
-                + "\\n\\nOldest unsummarized messages (in chronological order):\\n"
-                + String.join("\\n", promptLines);
+        String prompt = "Previous durable summary:\n" + previousSummary
+                + "\n\nOldest unsummarized messages (in chronological order):\n"
+                + String.join("\n", promptLines);
         try {
             String updatedSummary = modelCallExecutor.generateSummary(prompt);
             if (updatedSummary == null || updatedSummary.isBlank()) {
