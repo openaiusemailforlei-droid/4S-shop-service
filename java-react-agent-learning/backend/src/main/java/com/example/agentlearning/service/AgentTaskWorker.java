@@ -85,12 +85,18 @@ public class AgentTaskWorker {
         taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "STARTED", "Worker started " + nextStep);
 
         String output;
-        if ("prepare_context".equals(nextStep)) {
-            output = "Task description validated; execution context prepared.";
-        } else if ("execute_task".equals(nextStep)) {
-            output = executeTaskStep(task, failedBefore);
-        } else {
-            output = "Workflow steps are ready to be finalized.";
+        try {
+            if ("prepare_context".equals(nextStep)) {
+                output = "Task description validated; execution context prepared.";
+            } else if ("execute_task".equals(nextStep)) {
+                output = executeTaskStep(task, failedBefore);
+            } else {
+                output = "Workflow steps are ready to be finalized.";
+            }
+        } catch (RuntimeException exception) {
+            // Record the actual failing step so retry can resume that step instead of repeating earlier work.
+            failTask(task, nextStep, exception.getMessage());
+            return;
         }
 
         taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "COMPLETED", output);
