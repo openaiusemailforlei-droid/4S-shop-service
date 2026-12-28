@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.function.Consumer;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import static org.bsc.langgraph4j.StateGraph.END;
 import static org.bsc.langgraph4j.StateGraph.START;
@@ -22,6 +25,7 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 public class AgentExecutionGraphService {
 
     private final ModelCallExecutor modelCallExecutor;
+    private final ConcurrentMap<String, Consumer<String>> streamConsumers = new ConcurrentHashMap<>();
     private final CompiledGraph<AgentRuntimeState> graph;
 
     public AgentExecutionGraphService(ModelCallExecutor modelCallExecutor) {
@@ -47,15 +51,24 @@ public class AgentExecutionGraphService {
         if (!isAvailable()) {
             throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai。");
         }
+        String streamId = tokenConsumer == null ? "" : UUID.randomUUID().toString();
+        if (tokenConsumer != null) {
+            streamConsumers.put(streamId, tokenConsumer);
+        }
         Map<String, Object> input = new HashMap<>();
         input.put(AgentRuntimeState.USER_MESSAGE, userMessage);
         input.put(AgentRuntimeState.CONTEXT, context == null ? "" : context);
         input.put(AgentRuntimeState.STREAMING, tokenConsumer != null);
-        if (tokenConsumer != null) {
-            input.put(AgentRuntimeState.STREAM_CONSUMER, tokenConsumer);
+        input.put(AgentRuntimeState.STREAM_ID, streamId);
+        AgentRuntimeState state;
+        try {
+            state = graph.invoke(input)
+                    .orElseThrow(() -> new IllegalStateException("Agent graph returned no final state"));
+        } finally {
+            if (!streamId.isBlank()) {
+                streamConsumers.remove(streamId);
+            }
         }
-        AgentRuntimeState state = graph.invoke(input)
-                .orElseThrow(() -> new IllegalStateException("Agent graph returned no final state"));
 
         Object rawTrace = state.value(AgentRuntimeState.EXECUTION_TRACE).orElse(List.of());
         List<String> trace = rawTrace instanceof List<?> values
@@ -85,19 +98,11 @@ public class AgentExecutionGraphService {
                     boolean streaming = Boolean.TRUE.equals(
                             state.value(AgentRuntimeState.STREAMING).orElse(Boolean.FALSE));
                     String answer;
-                    if (streaming) {
-                        Object callback = state.value(AgentRuntimeState.STREAM_CONSUMER).orElse(null);
-                        if (callback instanceof java.util.function.Consumer<?> rawConsumer) {
-                            @SuppressWarnings("unchecked")
-                            java.util.function.Consumer<String> tokenConsumer =
-                                    (java.util.function.Consumer<String>) rawConsumer;
-                            answer = modelCallExecutor.generateStream(prompt, tokenConsumer);
-                        } else {
-                            answer = modelCallExecutor.generate(prompt);
-                        }
-                    } else {
-                        answer = modelCallExecutor.generate(prompt);
-                    }
+                    String streamId = String.valueOf(state.value(AgentRuntimeState.STREAM_ID).orElse(""));
+                    Consumer<String> tokenConsumer = streamConsumers.get(streamId);
+                    answer = streaming && tokenConsumer != null
+                            ? modelCallExecutor.generateStream(prompt, tokenConsumer)
+                            : modelCallExecutor.generate(prompt);
                     return Map.of(
                             AgentRuntimeState.RESULT, answer,
                             AgentRuntimeState.EXECUTION_TRACE, "model_and_tools: model/tool loop completed"
