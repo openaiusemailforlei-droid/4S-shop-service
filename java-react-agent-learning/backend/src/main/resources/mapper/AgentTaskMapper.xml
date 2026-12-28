@@ -87,6 +87,10 @@
         UPDATE agent_task SET worker_claim_token = NULL, worker_claimed_at = NULL
         WHERE id = #{taskId} AND worker_claim_token = #{claimToken}
     </update>
+    <update id="renewWorkerClaim">
+        UPDATE agent_task SET worker_claimed_at = CURRENT_TIMESTAMP
+        WHERE id = #{taskId} AND worker_claim_token = #{claimToken} AND status = 'RUNNING'
+    </update>
     <select id="findCheckpoints" resultMap="TaskCheckpointMap">
         SELECT id, task_id, step_code, step_order, status, output, updated_at
         FROM agent_task_checkpoint WHERE task_id = #{taskId} ORDER BY step_order
