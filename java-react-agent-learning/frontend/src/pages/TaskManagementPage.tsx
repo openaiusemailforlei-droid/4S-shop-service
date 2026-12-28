@@ -32,6 +32,23 @@ export function TaskManagementPage() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // Poll only while tasks are active; the worker advances one checkpoint per poll cycle.
+  useEffect(() => {
+    if (!tasks.some((task) => task.status === 'RUNNING')) return;
+    const timer = window.setInterval(() => { void refresh(); }, 2_000);
+    return () => window.clearInterval(timer);
+  }, [tasks, refresh]);
+
+  useEffect(() => {
+    if (!checkpointOpen || !selectedTask) return;
+    const loadCheckpoints = () => getTaskCheckpoints(selectedTask.id)
+      .then(setCheckpoints)
+      .catch(() => setError('Checkpoint 读取失败'));
+    void loadCheckpoints();
+    const timer = window.setInterval(() => { void loadCheckpoints(); }, 2_000);
+    return () => window.clearInterval(timer);
+  }, [checkpointOpen, selectedTask]);
+
   async function runAction(task: AgentTask, action: string) {
     try {
       await taskAction(task.id, action);
