@@ -23,4 +23,16 @@ public class AgentAsyncConfiguration {
         executor.setAwaitTerminationSeconds(20);
         return executor;
     }
+
+    @Bean(name = "agentStreamExecutor")
+    public Executor agentStreamExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(12);
+        executor.setThreadNamePrefix("agent-stream-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
+        return executor;
+    }
 }
