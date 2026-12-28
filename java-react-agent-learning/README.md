@@ -86,6 +86,14 @@ docker compose --profile app up --build -d
 - PostgreSQL 和 Redis 会一并启动，首次创建数据卷时自动初始化 schema 与 seed。
 - 关闭：`docker compose --profile app down`
 
+需要查看 HTTP 分布式 Trace 时，在 `.env` 中设置 `OTEL_TRACING_ENABLED=true`，并启用 Jaeger：
+
+```bash
+docker compose --profile app --profile observability up --build -d
+```
+
+Jaeger UI：`http://localhost:16686`。当前自动采集 HTTP 请求 Trace；模型 / Tool / RAG 的细粒度 Span 和 Token 成本指标仍需继续扩展。
+
 需要启用 Milvus 向量检索时，先在 `.env` 中配置 Embedding Key 和 `AGENT_RAG_VECTOR_ENABLED=true`。建议先启动向量依赖，确认 Milvus 完成启动后，再启动应用服务：
 
 ```bash
@@ -208,7 +216,7 @@ npm run dev
 4. MCP Tool Schema 动态管理、按用户 / 租户授权和完整调用审计（当前已有只读目录、默认拒绝 allowlist）。
 5. 多实例 Worker 故障演练、跨服务 Saga 补偿、人工介入超时策略和故障注入测试（当前已有数据库租约续期、Checkpoint 和演示补偿）。
 6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
-7. OpenTelemetry Tracing、Token / 成本统计、质量评估和生产告警。
+7. 模型 / Tool / RAG 细粒度 OpenTelemetry Span、Token / 成本统计、质量评估和生产告警（当前已支持可选 OTLP 导出和 HTTP Trace）。
 8. 更完整的端到端测试、生产环境密钥管理、镜像扫描和部署编排。
 
 ## CI
