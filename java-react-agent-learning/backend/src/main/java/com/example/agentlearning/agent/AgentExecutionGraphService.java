@@ -6,6 +6,7 @@ import org.bsc.langgraph4j.StateGraph;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.function.Consumer;
@@ -60,6 +61,8 @@ public class AgentExecutionGraphService {
         input.put(AgentRuntimeState.CONTEXT, context == null ? "" : context);
         input.put(AgentRuntimeState.STREAMING, tokenConsumer != null);
         input.put(AgentRuntimeState.STREAM_ID, streamId);
+        input.put(AgentRuntimeState.EXECUTION_TRACE, new ArrayList<String>());
+        input.put(AgentRuntimeState.RESULT, "");
         AgentRuntimeState state;
         try {
             state = graph.invoke(input)
@@ -84,11 +87,12 @@ public class AgentExecutionGraphService {
                     if (message.isBlank()) {
                         throw new IllegalArgumentException("Message must not be blank");
                     }
-                    return Map.of(AgentRuntimeState.EXECUTION_TRACE, "validate_input: request accepted");
+                    return Map.of(AgentRuntimeState.EXECUTION_TRACE,
+                            AgentRuntimeState.appendTrace(state, "validate_input: request accepted"));
                 }))
                 .addNode("prepare_context", node_async(state -> Map.of(
                         AgentRuntimeState.EXECUTION_TRACE,
-                        "prepare_context: bounded conversation context attached"
+                        AgentRuntimeState.appendTrace(state, "prepare_context: bounded conversation context attached")
                 )))
                 .addNode("model_and_tools", node_async(state -> {
                     String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
@@ -105,11 +109,13 @@ public class AgentExecutionGraphService {
                             : modelCallExecutor.generate(prompt);
                     return Map.of(
                             AgentRuntimeState.RESULT, answer,
-                            AgentRuntimeState.EXECUTION_TRACE, "model_and_tools: model/tool loop completed"
+                            AgentRuntimeState.EXECUTION_TRACE,
+                            AgentRuntimeState.appendTrace(state, "model_and_tools: model/tool loop completed")
                     );
                 }))
                 .addNode("finish", node_async(state -> Map.of(
-                        AgentRuntimeState.EXECUTION_TRACE, "finish: response prepared"
+                        AgentRuntimeState.EXECUTION_TRACE,
+                        AgentRuntimeState.appendTrace(state, "finish: response prepared")
                 )))
                 .addEdge(START, "validate_input")
                 .addEdge("validate_input", "prepare_context")
