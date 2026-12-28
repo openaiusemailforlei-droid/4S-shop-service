@@ -4,7 +4,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { getRuntimeOverview } from '../api/runtimeOverviewApi';
 import type { RuntimeOverview } from '../types/runtime';
 
-const { Title, Paragraph, Text } = Typography;
+const { Title, Paragraph } = Typography;
 
 /** Displays actual runtime configuration and bounded model executor capacity. */
 export function MonitoringPage() {
