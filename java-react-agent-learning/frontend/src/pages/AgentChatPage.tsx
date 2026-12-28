@@ -6,7 +6,6 @@ import { streamAgentChat, type AgentStreamResult } from '../api/agentStreamApi';
 
 const { Title, Paragraph, Text } = Typography;
 interface ChatMessage { role: 'user' | 'assistant'; content: string; }
-interface ChatResponse { conversationId: string; answer: string; executionTrace: string[]; }
 interface StoredMessage { role: string; content: string; }
 
 /** Chat page connected to the LangGraph4j runtime and PostgreSQL-backed conversation history. */
