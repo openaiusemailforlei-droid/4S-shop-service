@@ -20,6 +20,7 @@ public interface AgentTaskMapper {
 
     /** Locks one runnable task row without blocking other worker instances. */
     AgentTask findNextRunnableForUpdate();
+    List<AgentTask> findRecoverableTasks();
 
     int claimWorker(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
     int releaseWorkerClaim(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
