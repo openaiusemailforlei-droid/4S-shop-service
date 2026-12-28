@@ -26,3 +26,7 @@ export async function getTaskSagaEffects(taskId: string) {
 export async function getTaskCompensations(taskId: string) {
   return (await http.get<import('../types/task').AgentTaskCompensation[]>(`/tasks/${encodeURIComponent(taskId)}/saga/compensations`)).data;
 }
+
+export async function compensateTaskEffect(taskId: string, effectId: number) {
+  return (await http.post(`/tasks/${encodeURIComponent(taskId)}/saga/effects/${effectId}/compensate`)).data;
+}
