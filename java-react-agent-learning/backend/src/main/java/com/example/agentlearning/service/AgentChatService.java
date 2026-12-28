@@ -68,6 +68,8 @@ public class AgentChatService {
                         : "Long-term conversation summary:\n" + summary + "\n\nRecent messages:\n" + recent;
             }
 
+            // Cache the user turn before the external call so a later database/model failure is recoverable.
+            contextCache.put(conversationId, context);
             AgentExecutionGraphService.GraphExecutionResult graphResult;
             try {
                 graphResult = executionGraph.execute(request.message(), context, tokenConsumer);
