@@ -11,6 +11,9 @@
             <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
         </constructor>
     </resultMap>
+    <select id="lockConversation" resultType="java.lang.String">
+        SELECT id FROM agent_conversation WHERE id = #{conversationId} FOR UPDATE
+    </select>
     <select id="findByConversationId" resultMap="SummaryMap">
         SELECT conversation_id, summary_text, summarized_through_message_id, version, updated_at
         FROM agent_conversation_summary WHERE conversation_id = #{conversationId}
