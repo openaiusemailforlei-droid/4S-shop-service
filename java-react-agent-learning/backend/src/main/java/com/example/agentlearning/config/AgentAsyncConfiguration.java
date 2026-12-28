@@ -21,7 +21,6 @@ public class AgentAsyncConfiguration {
         executor.setThreadNamePrefix("agent-task-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(20);
-        executor.initialize();
         return executor;
     }
 }
