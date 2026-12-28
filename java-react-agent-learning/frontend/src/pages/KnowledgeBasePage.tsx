@@ -8,7 +8,7 @@ interface KnowledgeChunk { id: number; documentId: string; knowledgeBaseId: stri
 
 /** Knowledge ingestion screen. This version uses transparent keyword retrieval, not vector search. */
 export function KnowledgeBasePage() {
-  const [knowledgeBaseId, setKnowledgeBaseId] = useState('default');
+  const [knowledgeBaseId, setKnowledgeBaseId] = useState('engineering-notes');
   const [documents, setDocuments] = useState<KnowledgeDocument[]>([]);
   const [query, setQuery] = useState('');
   const [chunks, setChunks] = useState<KnowledgeChunk[]>([]);
