@@ -3,6 +3,7 @@ package com.example.agentlearning.service;
 import com.example.agentlearning.agent.ModelCallExecutor;
 import com.example.agentlearning.mapper.ConversationSummaryMapper;
 import com.example.agentlearning.model.AgentMessage;
+import com.example.agentlearning.model.ConversationSummary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -57,7 +58,7 @@ class ConversationSummaryServiceTest {
             history.add(message(id, "Message " + id));
         }
         when(summaryMapper.findByConversationId("conversation-1"))
-                .thenReturn(new com.example.agentlearning.model.ConversationSummary(
+                .thenReturn(new ConversationSummary(
                         "conversation-1", "Existing summary", 1L, 1L, OffsetDateTime.now()));
         when(modelCallExecutor.isAvailable()).thenReturn(false);
 
