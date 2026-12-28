@@ -8,6 +8,7 @@ import java.util.List;
 
 /** MyBatis access to versioned long-term conversation summaries. */
 public interface ConversationSummaryMapper {
+    String lockConversation(@Param("conversationId") String conversationId);
     ConversationSummary findByConversationId(@Param("conversationId") String conversationId);
     List<ConversationSummaryHistory> findHistoryByConversationId(@Param("conversationId") String conversationId);
     void insertHistory(@Param("conversationId") String conversationId,
