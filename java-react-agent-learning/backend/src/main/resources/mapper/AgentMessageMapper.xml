@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.agentlearning.mapper.AgentMessageMapper">
+    <resultMap id="MessageMap" type="com.example.agentlearning.model.AgentMessage">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="conversation_id" javaType="java.lang.String"/>
+            <arg column="role" javaType="java.lang.String"/>
+            <arg column="content" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <insert id="createConversation">
+        INSERT INTO agent_conversation(id, title, tenant_id) VALUES(#{id}, #{title}, #{tenantId})
+    </insert>
+    <update id="touchConversation">
+        UPDATE agent_conversation SET updated_at = CURRENT_TIMESTAMP WHERE id = #{id}
+    </update>
+    <insert id="insertMessage">
+        INSERT INTO agent_message(conversation_id, role, content)
+        VALUES(#{conversationId}, #{role}, #{content})
+    </insert>
+    <select id="findMessages" resultMap="MessageMap">
+        SELECT id, conversation_id, role, content, created_at
+        FROM agent_message WHERE conversation_id = #{conversationId}
+        ORDER BY created_at, id
+    </select>
+    <select id="conversationExists" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM agent_conversation WHERE id = #{id})
+    </select>
+</mapper>
