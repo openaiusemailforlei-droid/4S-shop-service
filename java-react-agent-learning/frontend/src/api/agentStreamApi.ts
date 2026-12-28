@@ -55,6 +55,7 @@ export async function streamAgentChat(
       onDone(JSON.parse(data) as AgentStreamResult);
       completed = true;
     } else if (eventName === 'error') {
+      completed = true;
       let messageText = data;
       try {
         const errorData = JSON.parse(data) as { message?: string };
