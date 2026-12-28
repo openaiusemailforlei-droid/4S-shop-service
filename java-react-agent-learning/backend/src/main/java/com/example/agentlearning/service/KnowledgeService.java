@@ -127,6 +127,7 @@ public class KnowledgeService {
         if (vectorStore != null) {
             vectorHits = vectorStore.searchHits(knowledgeBaseId, query.trim(), 10);
         }
+        String retrievalMode = vectorHits.isEmpty() ? "KEYWORD" : "HYBRID";
         List<KnowledgeChunk> keywordHits = mapper.searchChunks(knowledgeBaseId, query.trim(), 10);
         String retrievalMode = vectorHits.isEmpty() || keywordHits.isEmpty() ? "SINGLE_CHANNEL" : "HYBRID_RRF";
 
