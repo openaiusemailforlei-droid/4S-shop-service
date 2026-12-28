@@ -9,16 +9,25 @@ spring:
     username: ${DB_USERNAME:agent}
     password: ${DB_PASSWORD:agent}
     driver-class-name: org.postgresql.Driver
-  # Keep the app bootable without a paid model key. Set SPRING_AI_MODEL_CHAT=openai to enable it.
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+  # Default to no chat model so the app boots without a paid API key.
   ai:
     model:
       chat: ${SPRING_AI_MODEL_CHAT:none}
+      embedding: ${SPRING_AI_MODEL_EMBEDDING:none}
     openai:
       api-key: ${LLM_API_KEY:}
       base-url: ${LLM_BASE_URL:https://api.openai.com}
       chat:
         options:
           model: ${LLM_MODEL:gpt-4.1-mini}
+      embedding:
+        options:
+          model: ${EMBEDDING_MODEL:text-embedding-3-small}
+          dimensions: ${EMBEDDING_DIMENSIONS:1536}
 
 mybatis:
   mapper-locations: classpath:/mapper/*.xml
@@ -28,11 +37,12 @@ mybatis:
 
 agent:
   runtime:
-    model-enabled: ${AGENT_MODEL_ENABLED:false}
     max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
+  rag:
+    vector-enabled: ${AGENT_RAG_VECTOR_ENABLED:false}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
