@@ -23,6 +23,11 @@ spring:
       chat: ${SPRING_AI_MODEL_CHAT:none}
       embedding: ${SPRING_AI_MODEL_EMBEDDING:none}
       audio:
+        speech: none
+        transcription: none
+      image: none
+      moderation: none
+      audio:
         speech: ${SPRING_AI_MODEL_AUDIO_SPEECH:none}
         transcription: ${SPRING_AI_MODEL_AUDIO_TRANSCRIPTION:none}
       image: ${SPRING_AI_MODEL_IMAGE:none}
