@@ -18,6 +18,12 @@ public class ConversationSummaryPersistenceService {
     @Transactional
     public void saveNextVersion(String conversationId, String summaryText,
                                 long summarizedThroughMessageId) {
+        ConversationSummary previous = summaryMapper.findByConversationId(conversationId);
+        if (previous != null) {
+            summaryMapper.insertHistory(previous.conversationId(), previous.version(),
+                    previous.summaryText(), previous.summarizedThroughMessageId());
+        }
+
         summaryMapper.upsert(conversationId, summaryText, summarizedThroughMessageId);
         ConversationSummary current = summaryMapper.findByConversationId(conversationId);
         if (current == null) {
