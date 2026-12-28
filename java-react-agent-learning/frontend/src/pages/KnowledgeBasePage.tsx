@@ -63,8 +63,8 @@ export function KnowledgeBasePage() {
       <Space wrap style={{ marginBottom: 16 }}>
         <Text type="secondary">Knowledge Base ID</Text>
         <Input value={knowledgeBaseId} onChange={(event) => setKnowledgeBaseId(event.target.value)} maxLength={100} style={{ width: 220 }} />
-        <Button loading={loading} onClick={() => document.getElementById('knowledge-upload')?.click()}>上传 TXT / MD</Button>
-        <input id="knowledge-upload" type="file" hidden accept=".txt,.md,.markdown" onChange={(event) => void upload(event.target.files?.[0])} />
+        <Button loading={loading} onClick={() => document.getElementById('knowledge-upload')?.click()}>上传文档</Button>
+        <input id="knowledge-upload" type="file" hidden accept=".txt,.md,.markdown,.pdf,.docx,.pptx" onChange={(event) => void upload(event.target.files?.[0])} />
       </Space>
       {error && <Alert type="warning" showIcon message={error} />}
       <List dataSource={documents} locale={{ emptyText: '当前知识库还没有文档' }} renderItem={(document) => <List.Item actions={[
