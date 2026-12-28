@@ -18,3 +18,11 @@ export async function taskAction(id: string, action: string, comment = ''): Prom
 export async function getTaskCheckpoints(taskId: string): Promise<AgentTaskCheckpoint[]> {
   return (await http.get<AgentTaskCheckpoint[]>(`/tasks/${encodeURIComponent(taskId)}/checkpoints`)).data;
 }
+
+export async function getTaskSagaEffects(taskId: string) {
+  return (await http.get<import('../types/task').AgentTaskEffect[]>(`/tasks/${encodeURIComponent(taskId)}/saga/effects`)).data;
+}
+
+export async function getTaskCompensations(taskId: string) {
+  return (await http.get<import('../types/task').AgentTaskCompensation[]>(`/tasks/${encodeURIComponent(taskId)}/saga/compensations`)).data;
+}
