@@ -60,6 +60,14 @@
             <arg column="created_at" javaType="java.time.OffsetDateTime"/>
         </constructor>
     </resultMap>
+    <select id="findRecoverableTasks" resultMap="TaskMap">
+        SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
+        FROM agent_task
+        WHERE status = 'RUNNING'
+          AND (worker_claim_token IS NULL OR worker_claimed_at &lt; CURRENT_TIMESTAMP - INTERVAL '90 seconds')
+        ORDER BY updated_at
+        LIMIT 10
+    </select>
     <select id="findNextRunnableForUpdate" resultMap="TaskMap">
         SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
         FROM agent_task
