@@ -7,6 +7,8 @@ import com.example.agentlearning.model.AgentTaskEffect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,13 +31,16 @@ public class AgentTaskWorker {
     private final AgentTaskMapper taskMapper;
     private final AgentTaskSagaService sagaService;
     private final TransactionTemplate transactionTemplate;
+    private final ObservationRegistry observationRegistry;
     private final ConcurrentMap<String, String> activeClaims = new ConcurrentHashMap<>();
 
     public AgentTaskWorker(AgentTaskMapper taskMapper, AgentTaskSagaService sagaService,
-                           PlatformTransactionManager transactionManager) {
+                           PlatformTransactionManager transactionManager,
+                           ObservationRegistry observationRegistry) {
         this.taskMapper = taskMapper;
         this.sagaService = sagaService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.observationRegistry = observationRegistry;
     }
 
     /** Claims at most one task per poll; SKIP LOCKED and an expiring lease support multiple instances. */
@@ -78,6 +83,12 @@ public class AgentTaskWorker {
 
     /** Executes one incomplete step and persists the checkpoint before releasing the lease. */
     private void processOneStep(AgentTask task) {
+        Observation.createNotStarted("agent.task.worker.step", observationRegistry)
+                .lowCardinalityKeyValue("workflow", "checkpointed-task")
+                .observe(() -> processOneStepInternal(task));
+    }
+
+    private void processOneStepInternal(AgentTask task) {
         AgentTask current = taskMapper.findById(task.id());
         if (current == null || !"RUNNING".equals(current.status())) return;
 
