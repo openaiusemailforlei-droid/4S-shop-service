@@ -39,6 +39,7 @@ export function ToolManagementPage() {
         {catalog && <>
           <Tag color={catalog.mcpEnabled ? 'success' : 'default'}>{catalog.mcpEnabled ? '客户端配置已启用' : '客户端配置未启用'}</Tag>
           <Paragraph><Text type="secondary">Streamable HTTP Server URL：</Text>{catalog.mcpServerUrl}</Paragraph>
+          <Paragraph><Text type="secondary">服务端允许调用的 MCP Tools：</Text>{catalog.allowedMcpTools.length ? catalog.allowedMcpTools.join(", ") : "当前未配置 allowlist，因此不会向模型暴露外部 MCP Tools。"}</Paragraph>
           <Paragraph type="secondary">{catalog.note}</Paragraph>
         </>}
       </Card>
