@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.UUID;
 
 /**
  * Executes a small resumable workflow to demonstrate checkpoints and Saga compensation.
@@ -41,6 +42,8 @@ public class AgentTaskExecutionService {
     /** Starts work asynchronously; the worker can be safely re-entered after pause or restart. */
     @Async("agentTaskExecutor")
     public void execute(String taskId) {
+        String claimToken = UUID.randomUUID().toString();
+        boolean claimed = false;
         try {
             AgentTask task = mapper.findById(taskId);
             if (task == null) {
@@ -52,6 +55,11 @@ public class AgentTaskExecutionService {
             if (!"RUNNING".equals(task.status())) {
                 return;
             }
+            if (mapper.claimWorker(taskId, claimToken) != 1) {
+                LOGGER.info("Task {} is already claimed by another worker", taskId);
+                return;
+            }
+            claimed = true;
 
             Set<String> completedSteps = mapper.findCheckpoints(taskId).stream()
                     .filter(checkpoint -> "COMPLETED".equals(checkpoint.status()))
@@ -107,6 +115,10 @@ public class AgentTaskExecutionService {
             LOGGER.error("Task {} failed; starting Saga compensation", taskId, exception);
             compensateDemoEffect(taskId);
             markFailedIfRunning(taskId, exception.getMessage());
+        } finally {
+            if (claimed) {
+                mapper.releaseWorkerClaim(taskId, claimToken);
+            }
         }
     }
 
