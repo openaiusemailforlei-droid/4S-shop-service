@@ -22,7 +22,7 @@ public class AgentTaskService {
             "RUNNING", Set.of("PAUSED", "WAITING_APPROVAL", "SUCCEEDED", "FAILED", "CANCELLED"),
             "PAUSED", Set.of("RUNNING", "CANCELLED"),
             "WAITING_APPROVAL", Set.of("RUNNING", "CANCELLED"),
-            "FAILED", Set.of("PENDING"),
+            "FAILED", Set.of("RUNNING"),
             "SUCCEEDED", Set.of(),
             "CANCELLED", Set.of()
     );
@@ -50,7 +50,7 @@ public class AgentTaskService {
         AgentTask task = requireTask(id);
         String target = switch (action) {
             case "start", "resume", "approve" -> "RUNNING";
-            case "retry" -> "PENDING";
+            case "retry" -> "RUNNING";
             case "pause" -> "PAUSED";
             case "request-approval" -> "WAITING_APPROVAL";
             case "complete" -> "SUCCEEDED";
