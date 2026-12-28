@@ -1,0 +1,16 @@
+import axios from 'axios';
+import type { AgentTask } from '../types/task';
+
+const http = axios.create({ baseURL: '/api', timeout: 10_000 });
+
+export async function getTasks(): Promise<AgentTask[]> {
+  return (await http.get<AgentTask[]>('/tasks')).data;
+}
+
+export async function createTask(title: string, description: string): Promise<AgentTask> {
+  return (await http.post<AgentTask>('/tasks', { title, description })).data;
+}
+
+export async function taskAction(id: string, action: string, comment = ''): Promise<AgentTask> {
+  return (await http.post<AgentTask>(`/tasks/${encodeURIComponent(id)}/actions/${action}`, { comment, actor: 'demo-user' })).data;
+}
