@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Card, Skeleton, Table, Tag, Typography } from 'antd';
-import axios from 'axios';
+import { getToolCatalog, type ToolCatalog } from '../api/toolApi';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -25,8 +25,8 @@ export function ToolManagementPage() {
 
   useEffect(() => {
     let active = true;
-    axios.get<ToolCatalog>('/api/runtime/tools')
-      .then(response => { if (active) setCatalog(response.data); })
+    getToolCatalog()
+      .then(data => { if (active) setCatalog(data); })
       .catch(() => { if (active) setError('工具目录读取失败，请检查后端。'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
