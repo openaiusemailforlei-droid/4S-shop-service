@@ -3,6 +3,9 @@ package com.example.agentlearning.controller;
 import com.example.agentlearning.dto.AgentChatRequest;
 import com.example.agentlearning.model.AgentMessage;
 import com.example.agentlearning.service.AgentChatService;
+import com.example.agentlearning.service.AgentChatStreamService;
+import org.springframework.http.MediaType;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,14 +17,23 @@ import java.util.List;
 public class AgentChatController {
 
     private final AgentChatService agentChatService;
+    private final AgentChatStreamService streamService;
 
-    public AgentChatController(AgentChatService agentChatService) {
+    public AgentChatController(AgentChatService agentChatService, AgentChatStreamService streamService) {
         this.agentChatService = agentChatService;
+        this.streamService = streamService;
     }
 
     @PostMapping("/chat")
     public AgentChatService.ChatTurnResult chat(@Valid @RequestBody AgentChatRequest request) {
         return agentChatService.chat(request);
+    }
+
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(@Valid @RequestBody AgentChatRequest request) {
+        SseEmitter emitter = new SseEmitter(60_000L);
+        streamService.stream(request, emitter);
+        return emitter;
     }
 
     @GetMapping("/conversations/{conversationId}/messages")
