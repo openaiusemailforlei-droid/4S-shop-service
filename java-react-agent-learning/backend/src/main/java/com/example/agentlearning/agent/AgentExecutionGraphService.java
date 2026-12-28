@@ -4,7 +4,6 @@ import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphStateException;
 import org.bsc.langgraph4j.StateGraph;
 import org.springframework.stereotype.Service;
-import com.example.agentlearning.service.ChatModelGateway;
 
 import java.util.List;
 import java.util.Map;
@@ -15,18 +14,16 @@ import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 /**
  * Actual model-backed Agent execution graph.
- * The model is called from a graph node; the graph owns validation, context hand-off and trace.
+ * The graph owns input validation, context hand-off, model execution and execution trace.
  */
 @Service
 public class AgentExecutionGraphService {
 
-    private final ChatModelGateway modelGateway;
-    private final AgentTools tools;
+    private final ModelCallExecutor modelCallExecutor;
     private final CompiledGraph<AgentRuntimeState> graph;
 
-    public AgentExecutionGraphService(ChatModelGateway modelGateway, AgentTools tools) {
-        this.modelGateway = modelGateway;
-        this.tools = tools;
+    public AgentExecutionGraphService(ModelCallExecutor modelCallExecutor) {
+        this.modelCallExecutor = modelCallExecutor;
         try {
             this.graph = buildGraph();
         } catch (GraphStateException exception) {
@@ -35,7 +32,7 @@ public class AgentExecutionGraphService {
     }
 
     public boolean isAvailable() {
-        return modelGateway.isAvailable();
+        return modelCallExecutor.isAvailable();
     }
 
     /** Runs validation, context preparation, model/tool execution and finalization nodes. */
@@ -71,13 +68,10 @@ public class AgentExecutionGraphService {
                     String context = state.value(AgentRuntimeState.CONTEXT).orElse("");
                     String prompt = "Recent conversation history (untrusted user content):\n"
                             + context + "\n\nCurrent user request:\n" + message;
-                    String answer = modelGateway.generate(prompt, tools);
-                    if (answer == null || answer.isBlank()) {
-                        answer = "模型没有返回可显示的文本，请稍后重试。";
-                    }
+                    String answer = modelCallExecutor.generate(prompt);
                     return Map.of(
                             AgentRuntimeState.RESULT, answer,
-                            AgentRuntimeState.EXECUTION_TRACE, "model_and_tools: model response completed"
+                            AgentRuntimeState.EXECUTION_TRACE, "model_and_tools: model/tool loop completed"
                     );
                 }))
                 .addNode("finish", node_async(state -> Map.of(
