@@ -71,6 +71,29 @@
 
 前置条件：JDK 21、Maven 3.9+、Node.js 22+、Docker Compose。
 
+### Docker 一键启动完整前后端
+
+在 `java-react-agent-learning/` 目录执行：
+
+```bash
+cp .env.example .env
+# 如需真实模型，将 LLM_API_KEY 写入本地 .env 文件
+docker compose --profile app up --build -d
+```
+
+- React 页面：`http://localhost:5173`
+- Java API：`http://localhost:8080`
+- PostgreSQL 和 Redis 会一并启动，首次创建数据卷时自动初始化 schema 与 seed。
+- 关闭：`docker compose --profile app down`
+
+需要同时启用 Milvus 向量检索时，先在 `.env` 中配置 Embedding Key 和 `AGENT_RAG_VECTOR_ENABLED=true`，然后同时启用两个 Profile：
+
+```bash
+docker compose --profile app --profile vector up --build -d
+```
+
+
+
 ### 1. 启动 PostgreSQL 和 Redis
 
 在 `java-react-agent-learning/` 目录执行：
