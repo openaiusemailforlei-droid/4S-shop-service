@@ -1,7 +1,14 @@
 package com.example.agentlearning;
 
+import com.example.agentlearning.mapper.KnowledgeMapper;
+import com.example.agentlearning.model.KnowledgeChunk;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Starts the complete application against PostgreSQL to validate mapper XML and bean wiring. */
 @SpringBootTest(properties = {
@@ -19,8 +26,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 })
 class AgentLearningApplicationContextTest {
 
+    @Autowired
+    private KnowledgeMapper knowledgeMapper;
+
     @Test
     void applicationContextStartsWithExternalServicesDisabled() {
         // Context startup validates Spring wiring, route mappings and MyBatis XML parsing.
+    }
+
+    @Test
+    void starterKnowledgeCanBeRetrievedByMultipleQueryTerms() {
+        List<KnowledgeChunk> matches = knowledgeMapper.searchChunks(
+                "engineering-notes", "LangGraph4j Agent Runtime", 10);
+
+        assertThat(matches).isNotEmpty();
+        assertThat(matches.getFirst().content()).contains("LangGraph4j");
     }
 }
