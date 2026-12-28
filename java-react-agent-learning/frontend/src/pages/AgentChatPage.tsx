@@ -7,6 +7,7 @@ import { streamAgentChat, type AgentStreamResult } from '../api/agentStreamApi';
 const { Title, Paragraph, Text } = Typography;
 interface ChatMessage { role: 'user' | 'assistant'; content: string; }
 interface StoredMessage { role: string; content: string; }
+interface SummaryVersion { version: number; summaryText: string; summarizedThroughMessageId: number; createdAt: string; }
 
 /** Chat page connected to the LangGraph4j runtime and PostgreSQL-backed conversation history. */
 export function AgentChatPage() {
@@ -16,6 +17,7 @@ export function AgentChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [executionTrace, setExecutionTrace] = useState<string[]>([]);
+  const [summaryVersions, setSummaryVersions] = useState<SummaryVersion[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortControllerRef.current?.abort(), []);
@@ -30,7 +32,17 @@ export function AgentChatPage() {
         .filter((item) => item.role === 'user' || item.role === 'assistant')
         .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content }))))
       .catch(() => window.localStorage.removeItem('agent-learning-conversation-id'));
+    void loadSummaryVersions(savedId);
   }, []);
+
+  async function loadSummaryVersions(id: string) {
+    try {
+      const response = await axios.get<SummaryVersion[]>(`/api/agent/conversations/${encodeURIComponent(id)}/summary-history`);
+      setSummaryVersions(response.data);
+    } catch {
+      setSummaryVersions([]);
+    }
+  }
 
   async function sendMessage() {
     const message = input.trim();
@@ -74,6 +86,7 @@ export function AgentChatPage() {
         setMessages(history.data
           .filter((item) => item.role === 'user' || item.role === 'assistant')
           .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content })));
+        await loadSummaryVersions(completedResult.conversationId);
       }
     } catch (requestError) {
       if (!completedResult && (controller.signal.aborted || (requestError instanceof DOMException && requestError.name === 'AbortError'))) {
@@ -116,6 +129,23 @@ export function AgentChatPage() {
           <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={(event) => { if (!event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行" />
           {loading ? <Button danger icon={<StopOutlined />} onClick={() => abortControllerRef.current?.abort()}>中断</Button> : <Button type="primary" icon={<SendOutlined />} onClick={() => void sendMessage()}>发送</Button>}
         </Space.Compact>
+        {conversationId && <Card size="small" title="长期记忆摘要版本" style={{ marginTop: 16 }}>
+          {summaryVersions.length === 0
+            ? <Text type="secondary">会话消息超过 24 条后，系统会逐批生成长期摘要；每个版本都会保留，可用于追踪摘要演进。</Text>
+            : <List
+                size="small"
+                dataSource={summaryVersions}
+                renderItem={(version) => (
+                  <List.Item>
+                    <div>
+                      <Text strong>Version {version.version}</Text>
+                      <Text type="secondary"> · 已覆盖消息 ID：{version.summarizedThroughMessageId}</Text>
+                      <Paragraph className="multiline-text">{version.summaryText}</Paragraph>
+                    </div>
+                  </List.Item>
+                )}
+              />}
+        </Card>}
         {conversationId && <Text type="secondary">会话 ID：{conversationId}</Text>}
       </Card>
     </main>
