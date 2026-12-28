@@ -18,6 +18,12 @@ public interface AgentTaskMapper {
     void insertApproval(@Param("taskId") String taskId, @Param("decision") String decision,
                         @Param("comment") String comment, @Param("decidedBy") String decidedBy);
 
+    /** Locks one runnable task row without blocking other worker instances. */
+    AgentTask findNextRunnableForUpdate();
+
+    int claimWorker(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
+    int releaseWorkerClaim(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
+
     List<AgentTaskCheckpoint> findCheckpoints(@Param("taskId") String taskId);
 
     void saveCheckpoint(@Param("taskId") String taskId, @Param("stepCode") String stepCode,
