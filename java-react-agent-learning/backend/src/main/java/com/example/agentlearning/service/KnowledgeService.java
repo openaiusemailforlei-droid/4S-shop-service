@@ -1,5 +1,7 @@
 package com.example.agentlearning.service;
 
+import com.example.agentlearning.knowledge.KnowledgeChunker;
+import com.example.agentlearning.knowledge.LlamaParseClient;
 import com.example.agentlearning.mapper.KnowledgeMapper;
 import com.example.agentlearning.model.KnowledgeChunk;
 import com.example.agentlearning.model.KnowledgeDocument;
@@ -9,26 +11,27 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Text-first knowledge ingestion pipeline.
- * This initial implementation deliberately supports text/Markdown files only; PDF and Office
- * parsing will be connected to a document parser service rather than silently mis-reading bytes.
+ * Document ingestion pipeline: parse -> normalize -> chunk -> persist.
+ * TXT/Markdown are parsed locally; PDF/Office formats are delegated to LlamaParse.
  */
 @Service
 public class KnowledgeService {
 
-    private static final int CHUNK_SIZE = 900;
-    private static final int CHUNK_OVERLAP = 120;
-    private static final long MAX_FILE_SIZE = 2 * 1024 * 1024;
+    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     private final KnowledgeMapper mapper;
+    private final KnowledgeChunker chunker;
+    private final LlamaParseClient llamaParseClient;
 
-    public KnowledgeService(KnowledgeMapper mapper) {
+    public KnowledgeService(KnowledgeMapper mapper, KnowledgeChunker chunker,
+                            LlamaParseClient llamaParseClient) {
         this.mapper = mapper;
+        this.chunker = chunker;
+        this.llamaParseClient = llamaParseClient;
     }
 
     @Transactional
@@ -40,26 +43,32 @@ public class KnowledgeService {
             throw new IllegalArgumentException("请选择非空文件");
         }
         if (file.getSize() > MAX_FILE_SIZE) {
-            throw new IllegalArgumentException("当前文本文件上限为 2 MB");
-        }
-        String name = file.getOriginalFilename() == null ? "upload.txt" : file.getOriginalFilename();
-        String lowerName = name.toLowerCase();
-        if (!(lowerName.endsWith(".txt") || lowerName.endsWith(".md") || lowerName.endsWith(".markdown"))) {
-            throw new IllegalArgumentException("当前版本只接受 TXT / MD 文件。PDF、Word 请等待接入 LlamaParse 文档解析服务。");
+            throw new IllegalArgumentException("单文件不能超过 10 MB");
         }
 
-        String content = new String(file.getBytes(), StandardCharsets.UTF_8).trim();
+        String fileName = file.getOriginalFilename() == null ? "upload.txt" : file.getOriginalFilename();
+        String lowerName = fileName.toLowerCase();
+        String content;
+        if (lowerName.endsWith(".txt") || lowerName.endsWith(".md") || lowerName.endsWith(".markdown")) {
+            content = new String(file.getBytes(), StandardCharsets.UTF_8);
+        } else if (lowerName.endsWith(".pdf") || lowerName.endsWith(".docx") || lowerName.endsWith(".pptx")) {
+            content = llamaParseClient.parse(file);
+        } else {
+            throw new IllegalArgumentException("当前支持 TXT、Markdown、PDF、DOCX 和 PPTX 文件");
+        }
+
+        content = content.trim();
         if (content.isBlank()) {
-            throw new IllegalArgumentException("文件内容为空");
+            throw new IllegalArgumentException("解析后的文档内容为空");
         }
 
         String documentId = UUID.randomUUID().toString();
-        KnowledgeDocument document = new KnowledgeDocument(documentId, knowledgeBaseId, name,
-                file.getContentType() == null ? "text/plain" : file.getContentType(),
+        KnowledgeDocument document = new KnowledgeDocument(documentId, knowledgeBaseId, fileName,
+                file.getContentType() == null ? "application/octet-stream" : file.getContentType(),
                 "PROCESSING", 0, null, null);
         mapper.insertDocument(document);
 
-        List<String> chunks = splitIntoChunks(content);
+        List<String> chunks = chunker.split(content);
         for (int index = 0; index < chunks.size(); index++) {
             mapper.insertChunk(documentId, knowledgeBaseId, index, chunks.get(index));
         }
@@ -85,26 +94,5 @@ public class KnowledgeService {
         if (mapper.deleteDocument(documentId, knowledgeBaseId) != 1) {
             throw new IllegalArgumentException("文档不存在或不属于当前知识库");
         }
-    }
-
-    /** Splits text with a fixed overlap so concepts near a boundary are less likely to be lost. */
-    private List<String> splitIntoChunks(String content) {
-        List<String> chunks = new ArrayList<>();
-        int start = 0;
-        while (start < content.length()) {
-            int end = Math.min(start + CHUNK_SIZE, content.length());
-            if (end < content.length()) {
-                int paragraphBoundary = content.lastIndexOf("\n", end);
-                if (paragraphBoundary > start + CHUNK_SIZE / 2) {
-                    end = paragraphBoundary;
-                }
-            }
-            chunks.add(content.substring(start, end).trim());
-            if (end == content.length()) {
-                break;
-            }
-            start = Math.max(start + 1, end - CHUNK_OVERLAP);
-        }
-        return chunks.stream().filter(chunk -> !chunk.isBlank()).toList();
     }
 }
