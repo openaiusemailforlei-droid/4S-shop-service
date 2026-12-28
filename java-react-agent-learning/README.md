@@ -44,7 +44,7 @@
 - TXT / Markdown 本地解析。
 - PDF / DOCX / PPTX 通过 LlamaParse API 解析（需要 `LLAMA_CLOUD_API_KEY`）。
 - 文本清洗、重叠 Chunk、文档元数据和 Chunk 通过 MyBatis / PostgreSQL 保存。
-- 可选 Milvus 向量索引与语义检索（需要 Embedding API Key 和 Milvus 服务）。
+- 可选 Milvus 向量索引与语义检索（需要 Embedding API Key 和 Milvus 服务）。\n- Agent 检索工具将 PostgreSQL 关键词结果与 Milvus 向量结果通过 Reciprocal Rank Fusion（RRF）融合；当前尚未接入专用 Cross-Encoder Reranker。
 - 向量功能关闭时使用 PostgreSQL 关键词检索，不会把关键词检索冒充向量检索。
 - 删除文档时同步清理对应向量记录。
 - 提供基础检索评估：用固定查询和期望词检查检索覆盖率；这不是完整的 LLM-as-a-judge 质量评估。
@@ -171,7 +171,7 @@ npm run dev
 
 1. 浏览器主动取消 SSE 请求时的跨层取消传播与工具事件细粒度推送。
 2. 长期记忆的语义检索、摘要版本比较、摘要质量评估和人工纠正。
-3. 完整 Hybrid Search、RRF、Reranker、引用定位和离线 RAG Golden Dataset。
+3. Cross-Encoder Reranker、引用定位和离线 RAG Golden Dataset。
 4. MCP Tool Schema 动态管理、按用户 / 租户授权和审计（当前已有只读目录与客户端配置状态）。
 5. 多实例任务 Lease 的故障演练、跨服务 Saga 补偿、人工介入超时策略和故障注入测试。
 6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
