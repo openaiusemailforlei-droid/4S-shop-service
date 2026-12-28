@@ -10,7 +10,8 @@ import io.milvus.v2.service.collection.request.AddFieldReq;
 import io.milvus.v2.service.collection.request.CreateCollectionReq;
 import io.milvus.v2.service.collection.request.HasCollectionReq;
 import io.milvus.v2.service.collection.request.LoadCollectionReq;
-import io.milvus.v2.service.vector.request.InsertReq;
+import io.milvus.v2.service.vector.request.UpsertReq;
+import io.milvus.v2.service.vector.request.DeleteReq;
 import io.milvus.v2.service.vector.request.SearchReq;
 import io.milvus.v2.service.vector.request.data.FloatVec;
 import io.milvus.v2.service.vector.response.SearchResp;
@@ -91,8 +92,15 @@ public class MilvusKnowledgeVectorStore {
             rows.add(row);
         }
         if (!rows.isEmpty()) {
-            client.insert(InsertReq.builder().collectionName(COLLECTION).data(rows).build());
+            client.upsert(UpsertReq.builder().collectionName(COLLECTION).data(rows).build());
         }
+    }
+
+    /** Removes every vector chunk that belongs to a deleted source document. */
+    public void deleteDocument(String knowledgeBaseId, String documentId) {
+        client.delete(DeleteReq.builder().collectionName(COLLECTION)
+                .filter("knowledge_base_id == '" + knowledgeBaseId + "' and document_id == '" + documentId + "'")
+                .build());
     }
 
     /** Returns the best matching text chunks for the supplied query. */
