@@ -57,6 +57,9 @@ mybatis:
     jdbc-type-for-null: 'NULL'
 
 agent:
+  model-cost:
+    input-usd-per-million: ${AGENT_MODEL_INPUT_USD_PER_MILLION:0}
+    output-usd-per-million: ${AGENT_MODEL_OUTPUT_USD_PER_MILLION:0}
   runtime:
     max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
   memory:
