@@ -2,6 +2,7 @@ package com.example.agentlearning;
 
 import com.example.agentlearning.mapper.KnowledgeMapper;
 import com.example.agentlearning.model.KnowledgeChunk;
+import com.example.agentlearning.service.RetrievalEvaluationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,9 +30,22 @@ class AgentLearningApplicationContextTest {
     @Autowired
     private KnowledgeMapper knowledgeMapper;
 
+    @Autowired
+    private RetrievalEvaluationService evaluationService;
+
     @Test
     void applicationContextStartsWithExternalServicesDisabled() {
         // Context startup validates Spring wiring, route mappings and MyBatis XML parsing.
+    }
+
+    @Test
+    void seededGoldenDatasetProducesReproducibleRecallResults() {
+        RetrievalEvaluationService.GoldenDatasetResult result =
+                evaluationService.runGoldenDataset("engineering-notes", "v1");
+
+        assertThat(result.totalCases()).isEqualTo(4);
+        assertThat(result.passedCases()).isGreaterThanOrEqualTo(3);
+        assertThat(result.averageRecall()).isGreaterThan(0.7);
     }
 
     @Test
