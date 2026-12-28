@@ -28,6 +28,7 @@
 - 8 个学习模块，均有第一版课程内容、学习目标、关键概念、执行流程、代码示例和面试题。
 - LangGraph4j Graph 实验页面展示节点执行轨迹。
 - 真实模型执行链路：输入校验 → 上下文准备 → 模型与工具执行 → 结束。
+- 对话支持 POST + SSE Token 流式输出；流式响应不自动重放已经发送给浏览器的部分内容。
 - 模型未配置时应用仍可启动；对话 API 返回明确的服务未启用错误，不会伪造模型回答。
 - 内置只读知识解释和知识库检索工具；工具不会执行任意 SQL、Shell 或代码。
 
@@ -140,16 +141,18 @@ npm run dev
 
 | Method | Endpoint | 用途 |
 |---|---|---|
-| POST | `/api/agent/chat` | LangGraph4j Agent 对话 |
+| POST | `/api/agent/chat` | LangGraph4j Agent 普通对话 |
+| POST | `/api/agent/chat/stream` | LangGraph4j Agent SSE 流式对话 |
 | GET | `/api/agent/conversations/{id}/messages` | 读取会话消息 |
 | POST | `/api/agent/graph-demo` | 确定性 Graph 教学演示 |
 | GET | `/api/tasks` | 任务列表 |
 | POST | `/api/tasks` | 创建任务 |
 | POST | `/api/tasks/{id}/actions/{action}` | 任务状态转换 |
+| GET | `/api/tasks/{id}/checkpoints` | 查看任务执行 Checkpoint |
 | POST | `/api/knowledge/{baseId}/documents` | 上传文档 |
 | GET | `/api/knowledge/{baseId}/documents` | 文档列表 |
 | GET | `/api/knowledge/{baseId}/search?q=...` | 关键词检索 |
-| DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |\n| GET | `/api/tasks/{id}/checkpoints` | 查看任务执行 Checkpoint |\n| POST | `/api/tasks/{id}/checkpoints` | 手动保存学习用 Checkpoint |\n| POST | `/api/tasks/{id}/saga/inventory-reservations` | 执行幂等库存预留示例 |\n| POST | `/api/tasks/{id}/saga/effects/{effectId}/compensate` | 执行 Saga 补偿 |
+| DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |
 | POST | `/api/evaluation/retrieval/{baseId}` | 检索覆盖率基线评估 |
 | GET | `/api/runtime/overview` | Runtime 运行概览 |
 
@@ -165,7 +168,7 @@ npm run dev
 
 ## 尚待继续建设的生产级能力
 
-1. 真正的 SSE Token 流式响应、取消和工具事件流。
+1. 浏览器主动取消 SSE 请求时的跨层取消传播与工具事件细粒度推送。
 2. 长期记忆的语义检索、摘要版本比较、摘要质量评估和人工纠正。
 3. 完整 Hybrid Search、RRF、Reranker、引用定位和离线 RAG Golden Dataset。
 4. MCP 工具目录管理 UI、Schema 展示、按用户 / 租户授权和审计。
