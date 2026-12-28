@@ -142,3 +142,28 @@ ON CONFLICT (module_code) DO UPDATE SET
     key_concepts = EXCLUDED.key_concepts, execution_flow = EXCLUDED.execution_flow,
     code_example = EXCLUDED.code_example, interview_question = EXCLUDED.interview_question,
     interview_answer = EXCLUDED.interview_answer, enabled = TRUE;
+
+
+-- Starter engineering knowledge keeps the default RAG tool and evaluation page useful on first launch.
+INSERT INTO knowledge_document(
+    id, knowledge_base_id, file_name, content_type, status, chunk_count, error_message
+) VALUES
+('00000000-0000-4000-8000-000000000001', 'engineering-notes', 'agent-runtime.md', 'text/markdown', 'READY', 1, NULL),
+('00000000-0000-4000-8000-000000000002', 'engineering-notes', 'langgraph4j.md', 'text/markdown', 'READY', 1, NULL),
+('00000000-0000-4000-8000-000000000003', 'engineering-notes', 'rag-pipeline.md', 'text/markdown', 'READY', 1, NULL),
+('00000000-0000-4000-8000-000000000004', 'engineering-notes', 'reliability.md', 'text/markdown', 'READY', 1, NULL),
+('00000000-0000-4000-8000-000000000005', 'engineering-notes', 'mcp-and-saga.md', 'text/markdown', 'READY', 1, NULL)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO knowledge_chunk(document_id, knowledge_base_id, chunk_index, content) VALUES
+('00000000-0000-4000-8000-000000000001', 'engineering-notes', 0,
+ 'Enterprise Agent Runtime coordinates request validation, bounded context assembly, model invocation, tool execution, state transitions and final response generation. Keep the LLM responsible for language understanding and planning, while application services enforce authorization, validation, idempotency and data access. A production runtime also needs execution budgets, timeout handling, tracing and audit records.'),
+('00000000-0000-4000-8000-000000000002', 'engineering-notes', 0,
+ 'LangGraph4j models an Agent workflow as a StateGraph. State carries user input, context, execution trace and result. Nodes perform bounded work and return state updates; edges define the next node; conditional edges implement routing. Compile the graph once and invoke it for each request. Durable checkpoints are required when a workflow must survive process restarts.'),
+('00000000-0000-4000-8000-000000000003', 'engineering-notes', 0,
+ 'A RAG pipeline parses documents, normalizes text, splits it into overlapping chunks, attaches metadata, creates embeddings and stores searchable records. Hybrid retrieval combines PostgreSQL keyword search and Milvus vector search. Reciprocal Rank Fusion merges independent rankings. A Cross Encoder Reranker can refine the top candidates before the model receives bounded passages with source identifiers. LlamaParse is an optional document parsing service in the LlamaIndex ecosystem; it is not a complete native Java LlamaIndex framework.'),
+('00000000-0000-4000-8000-000000000004', 'engineering-notes', 0,
+ 'Agent reliability requires bounded request timeouts, a limited executor queue, retry only for classified transient failures, exponential backoff, circuit breakers and idempotency keys for side effects. Never automatically replay a partially delivered streaming answer. Background tasks should persist STARTED and COMPLETED checkpoints, use database leases with heartbeats, and recover from expired leases after process crashes.'),
+('00000000-0000-4000-8000-000000000005', 'engineering-notes', 0,
+ 'Model Context Protocol standardizes tool discovery and invocation. The host application still owns authentication, authorization, input validation, timeout policy and audit. Default deny is safer than exposing every remote tool. For long-running business workflows, Saga records reversible effects and compensating actions. Compensation is not a database rollback; it is a new business action that semantically reverses an earlier effect.')
+ON CONFLICT (document_id, chunk_index) DO NOTHING;
