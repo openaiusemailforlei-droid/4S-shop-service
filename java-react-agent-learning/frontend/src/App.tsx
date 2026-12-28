@@ -7,6 +7,7 @@ import { AgentLabPage } from './pages/AgentLabPage';
 import { AgentChatPage } from './pages/AgentChatPage';
 import { TaskManagementPage } from './pages/TaskManagementPage';
 import { KnowledgeBasePage } from './pages/KnowledgeBasePage';
+import { MonitoringPage } from './pages/MonitoringPage';
 
 const { Header, Sider, Content } = Layout;
 
@@ -17,13 +18,14 @@ function AppShell() {
   const selectedKey = location.pathname.startsWith('/agent/chat') ? 'chat'
     : location.pathname.startsWith('/agent') ? 'agent'
     : location.pathname.startsWith('/tasks') ? 'tasks'
-    : location.pathname.startsWith('/knowledge') ? 'knowledge' : 'roadmap';
+    : location.pathname.startsWith('/knowledge') ? 'knowledge'
+    : location.pathname.startsWith('/monitoring') ? 'monitoring' : 'roadmap';
   return (
     <Layout className="app-layout">
       <Sider breakpoint="lg" collapsedWidth="0" className="app-sider">
         <div className="brand"><div className="brand-mark">A</div><span>Agent 工程学院</span></div>
         <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} onClick={({ key }) => {
-          const destinations: Record<string, string> = { roadmap: '/', agent: '/agent', chat: '/agent/chat', tasks: '/tasks', knowledge: '/knowledge' };
+          const destinations: Record<string, string> = { roadmap: '/', agent: '/agent', chat: '/agent/chat', tasks: '/tasks', knowledge: '/knowledge', monitoring: '/monitoring' };
           if (destinations[key]) navigate(destinations[key]);
         }} items={[
           { key: 'roadmap', icon: <DashboardOutlined />, label: '学习总览' },
@@ -31,6 +33,7 @@ function AppShell() {
           { key: 'agent', icon: <NodeIndexOutlined />, label: 'LangGraph4j 实验室' },
           { key: 'tasks', icon: <UnorderedListOutlined />, label: '长任务与审批' },
           { key: 'knowledge', icon: <BookOutlined />, label: '知识库与 RAG' },
+          { key: 'monitoring', icon: <SettingOutlined />, label: '运行监控' },
           { key: 'settings', icon: <SettingOutlined />, label: '系统配置', disabled: true },
         ]} />
         <div className="sider-note">逐步构建 · 逐步理解<br />Learn by Building</div>
@@ -44,6 +47,7 @@ function AppShell() {
           <Route path="/agent/chat" element={<AgentChatPage />} />
           <Route path="/tasks" element={<TaskManagementPage />} />
           <Route path="/knowledge" element={<KnowledgeBasePage />} />
+          <Route path="/monitoring" element={<MonitoringPage />} />
         </Routes></Content>
       </Layout>
     </Layout>
