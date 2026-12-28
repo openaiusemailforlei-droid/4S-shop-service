@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.agentlearning.mapper.LearningLessonMapper">
+    <resultMap id="LearningLessonResultMap" type="com.example.agentlearning.model.LearningLesson">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long" />
+            <arg column="module_code" javaType="java.lang.String" />
+            <arg column="lesson_title" javaType="java.lang.String" />
+            <arg column="learning_objectives" javaType="java.lang.String" />
+            <arg column="key_concepts" javaType="java.lang.String" />
+            <arg column="execution_flow" javaType="java.lang.String" />
+            <arg column="code_example" javaType="java.lang.String" />
+            <arg column="interview_question" javaType="java.lang.String" />
+            <arg column="interview_answer" javaType="java.lang.String" />
+        </constructor>
+    </resultMap>
+    <select id="findByModuleCode" resultMap="LearningLessonResultMap">
+        SELECT id, module_code, lesson_title, learning_objectives, key_concepts,
+               execution_flow, code_example, interview_question, interview_answer
+        FROM learning_lesson
+        WHERE module_code = #{moduleCode} AND enabled = TRUE
+    </select>
+</mapper>
