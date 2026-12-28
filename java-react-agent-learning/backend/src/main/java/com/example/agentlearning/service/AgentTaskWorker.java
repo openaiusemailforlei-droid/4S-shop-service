@@ -77,19 +77,31 @@ public class AgentTaskWorker {
         }
 
         int stepOrder = STEPS.indexOf(nextStep);
-        boolean failedBefore = checkpoints.stream()
-                .anyMatch(item -> nextStep.equals(item.stepCode()) && "FAILED".equals(item.status()));
+        AgentTaskCheckpoint previousCheckpoint = checkpoints.stream()
+                .filter(item -> nextStep.equals(item.stepCode()))
+                .findFirst().orElse(null);
+        // A STARTED checkpoint means the process may have crashed after a side effect.
+        // Reuse its attempt ID. A FAILED checkpoint means the previous attempt was compensated,
+        // so a manual retry must receive a new idempotency key.
+        String attemptId;
+        if (previousCheckpoint != null && "STARTED".equals(previousCheckpoint.status())) {
+            attemptId = previousCheckpoint.output();
+        } else if (previousCheckpoint == null) {
+            attemptId = UUID.randomUUID() + "-first";
+        } else {
+            attemptId = UUID.randomUUID().toString();
+        }
         if (taskMapper.updateCurrentStep(task.id(), "RUNNING", nextStep) != 1) {
             return;
         }
-        taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "STARTED", "Worker started " + nextStep);
+        taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "STARTED", attemptId);
 
         String output;
         try {
             if ("prepare_context".equals(nextStep)) {
                 output = "Task description validated; execution context prepared.";
             } else if ("execute_task".equals(nextStep)) {
-                output = executeTaskStep(task, failedBefore);
+                output = executeTaskStep(task, attemptId);
             } else {
                 output = "Workflow steps are ready to be finalized.";
             }
@@ -103,16 +115,16 @@ public class AgentTaskWorker {
         LOGGER.info("Task {} completed checkpoint {}", task.id(), nextStep);
     }
 
-    private String executeTaskStep(AgentTask task, boolean failedBefore) {
+    private String executeTaskStep(AgentTask task, String attemptId) {
         Matcher matcher = RESERVATION_MARKER.matcher(task.description());
         if (matcher.find()) {
             String sku = matcher.group(1);
             int quantity = Integer.parseInt(matcher.group(2));
-            String key = task.id() + ":inventory:" + sku + ":" + task.version();
+            String key = task.id() + ":execute_task:" + attemptId + ":" + sku;
             AgentTaskEffect effect = sagaService.reserveInventory(task.id(), key, sku, quantity);
             if (effect == null) throw new IllegalStateException("Inventory reservation did not return an effect");
         }
-        if (task.description().contains("[simulate-failure]") && !failedBefore) {
+        if (task.description().contains("[simulate-failure]") && attemptId.endsWith("-first")) {
             throw new SimulatedTaskFailure("Simulated failure after the reversible effect was applied.");
         }
         return "Business step executed. Reversible effects are recorded with idempotency keys.";
