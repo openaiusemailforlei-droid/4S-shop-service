@@ -52,7 +52,7 @@
 - Agent 检索工具将 PostgreSQL 关键词结果与 Milvus 向量结果通过 Reciprocal Rank Fusion（RRF）融合；当前尚未接入专用 Cross-Encoder Reranker。
 - 向量功能关闭时使用 PostgreSQL 分词关键词检索，不会把关键词检索冒充向量检索。
 - 删除文档时同步清理对应向量记录。
-- 提供基础检索评估：用固定查询和期望词检查检索覆盖率；这不是完整的 LLM-as-a-judge 质量评估。
+- 提供单条检索评估和版本化 Golden Dataset v1；可查看每条用例 Expected Term Recall 与整体平均 Recall。该指标是可复现的关键词覆盖基线，不等同于完整语义质量评估。
 
 ### 长任务与审批
 - PostgreSQL 持久化任务状态、每一步 Checkpoint、演示副作用和补偿记录。
@@ -214,7 +214,7 @@ npm run dev
 
 1. Tool 调用开始 / 结束 / 参数摘要 / 错误事件的细粒度 SSE 推送；浏览器取消和服务端流式取消传播已实现。
 2. 长期记忆的语义检索、摘要版本比较、摘要质量评估和人工纠正。
-3. Cross-Encoder Reranker、文档页码级引用定位和离线 RAG Golden Dataset。
+3. Cross-Encoder Reranker、文档页码级引用定位，以及 Precision@K / MRR / nDCG / Faithfulness 等更完整的 RAG 质量指标（当前已有 Golden Dataset v1 与基础 Recall）。
 4. MCP Tool Schema 动态管理、按用户 / 租户授权和完整调用审计（当前已有只读目录、默认拒绝 allowlist）。
 5. 多实例 Worker 故障演练、跨服务 Saga 补偿、人工介入超时策略和故障注入测试（当前已有数据库租约续期、Checkpoint 和演示补偿）。
 6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
