@@ -165,8 +165,8 @@ INSERT INTO knowledge_chunk(document_id, knowledge_base_id, chunk_index, content
 ('00000000-0000-4000-8000-000000000004', 'engineering-notes', 0,
  'Agent reliability requires bounded request timeouts, a limited executor queue, retry only for classified transient failures, exponential backoff, circuit breakers and idempotency keys for side effects. Never automatically replay a partially delivered streaming answer. Background tasks should persist STARTED and COMPLETED checkpoints, use database leases with heartbeats, and recover from expired leases after process crashes.'),
 ('00000000-0000-4000-8000-000000000005', 'engineering-notes', 0,
- 'Model Context Protocol standardizes tool discovery and invocation. The host application still owns authentication, authorization, input validation, timeout policy and audit. Default deny is safer than exposing every remote tool. For long-running business workflows, Saga records reversible effects and compensating actions. Compensation is not a database rollback; it is a new business action that semantically reverses an earlier effect.')
-ON CONFLICT (document_id, chunk_index) DO NOTHING;
+ 'MCP (Model Context Protocol) standardizes tool discovery and invocation. The host application still owns authentication, authorization, security boundaries, input validation, timeout policy and audit. Default deny is safer than exposing every remote tool. For long-running business workflows, Saga records reversible effects and compensating actions. Compensation is not a database rollback; it is a new business action that semantically reverses an earlier effect.')
+ON CONFLICT (document_id, chunk_index) DO UPDATE SET content = EXCLUDED.content;
 
 
 -- Versioned Golden Dataset for reproducible retrieval regression checks.
