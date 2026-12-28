@@ -6,7 +6,7 @@ import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import jakarta.annotation.PreDestroy;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.core.io.Resource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -35,8 +35,9 @@ public class ModelCallExecutor {
     private final Retry retry;
     private final CircuitBreaker circuitBreaker;
 
-    public ModelCallExecutor(ChatClient.Builder builder, AgentTools tools) {
-        this.chatClient = builder.build();
+    public ModelCallExecutor(ObjectProvider<ChatClient.Builder> builderProvider, AgentTools tools) {
+        ChatClient.Builder builder = builderProvider.getIfAvailable();
+        this.chatClient = builder == null ? null : builder.build();
         this.tools = tools;
         this.executor = new ThreadPoolExecutor(
                 4, 4, 0, TimeUnit.MILLISECONDS,
@@ -66,7 +67,14 @@ public class ModelCallExecutor {
     }
 
     /** Executes a model request within a bounded worker pool and a fixed timeout. */
+    public boolean isAvailable() {
+        return chatClient != null;
+    }
+
     public String generate(String prompt) {
+        if (!isAvailable()) {
+            throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai、AGENT_MODEL_ENABLED=true。");
+        }
         Future<String> future;
         try {
             future = executor.submit(() -> {
