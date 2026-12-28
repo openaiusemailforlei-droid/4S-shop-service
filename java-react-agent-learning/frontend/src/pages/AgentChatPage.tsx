@@ -76,7 +76,7 @@ export function AgentChatPage() {
           .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content })));
       }
     } catch (requestError) {
-      if (controller.signal.aborted || (requestError instanceof DOMException && requestError.name === 'AbortError')) {
+      if (!completedResult && (controller.signal.aborted || (requestError instanceof DOMException && requestError.name === 'AbortError'))) {
         setMessages((current) => {
           const next = [...current];
           const last = next[next.length - 1];
