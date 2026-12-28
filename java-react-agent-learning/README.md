@@ -66,7 +66,7 @@
 - 展示模型是否可用、熔断状态、活跃请求数、队列长度、MCP / Milvus / LlamaParse 配置状态。
 - Actuator 暴露 health、info、metrics。
 - 可选 Micrometer Tracing + OpenTelemetry OTLP 导出；已在 HTTP 请求、模型调用、RAG 检索和后台任务步骤创建 Observation，可通过 Jaeger 查看 Trace。
-- Token 精确用量 / 成本分析和生产告警规则仍待实现。
+- 读取模型供应商返回的 Usage，累计输入 / 输出 Token；可配置每百万 Token 输入 / 输出价格，显示预估 USD 费用。单价默认为 0，必须按实际供应商与模型价格配置。
 ## 本地启动
 
 前置条件：JDK 21、Maven 3.9+、Node.js 22+、Docker Compose。
