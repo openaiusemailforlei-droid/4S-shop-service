@@ -15,11 +15,13 @@ export async function streamAgentChat(
   onToken: TokenHandler,
   onDone: DoneHandler,
   onError: ErrorHandler,
+  signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch('/api/agent/chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
     body: JSON.stringify({ conversationId, message }),
+    signal,
   });
 
   if (!response.ok) {
