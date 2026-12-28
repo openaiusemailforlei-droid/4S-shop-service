@@ -87,9 +87,9 @@ public class AgentTaskWorker {
         if (previousCheckpoint != null && "STARTED".equals(previousCheckpoint.status())) {
             attemptId = previousCheckpoint.output();
         } else if (previousCheckpoint == null) {
-            attemptId = UUID.randomUUID() + "-first";
+            attemptId = "first:" + UUID.randomUUID();
         } else {
-            attemptId = UUID.randomUUID().toString();
+            attemptId = "retry:" + UUID.randomUUID();
         }
         if (taskMapper.updateCurrentStep(task.id(), "RUNNING", nextStep) != 1) {
             return;
@@ -124,7 +124,7 @@ public class AgentTaskWorker {
             AgentTaskEffect effect = sagaService.reserveInventory(task.id(), key, sku, quantity);
             if (effect == null) throw new IllegalStateException("Inventory reservation did not return an effect");
         }
-        if (task.description().contains("[simulate-failure]") && attemptId.endsWith("-first")) {
+        if (task.description().contains("[simulate-failure]") && attemptId.startsWith("first:")) {
             throw new SimulatedTaskFailure("Simulated failure after the reversible effect was applied.");
         }
         return "Business step executed. Reversible effects are recorded with idempotency keys.";
