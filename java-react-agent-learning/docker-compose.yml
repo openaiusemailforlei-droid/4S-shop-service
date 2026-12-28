@@ -51,6 +51,8 @@ services:
       MCP_CLIENT_ENABLED: ${MCP_CLIENT_ENABLED:-false}
       MCP_SERVER_URL: ${MCP_SERVER_URL:-http://host.docker.internal:8090}
       MCP_TOOL_ALLOWLIST: ${MCP_TOOL_ALLOWLIST:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
