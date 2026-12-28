@@ -36,7 +36,7 @@ function AppShell() {
         <div className="sider-note">逐步构建 · 逐步理解<br />Learn by Building</div>
       </Sider>
       <Layout>
-        <Header className="app-header"><Typography.Text>企业级 AI Agent 实战学习平台</Typography.Text><Typography.Text type="secondary">Java 21 / Spring Boot / React</Typography.Text></Header>
+        <Header className="app-header"><Typography.Text>企业级 AI Agent 实战学习平台</Typography.Text><Typography.Text type="secondary">Java 21 / Spring Boot / LangGraph4j / React</Typography.Text></Header>
         <Content className="app-content"><Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/lesson/:moduleCode" element={<LessonPage />} />
