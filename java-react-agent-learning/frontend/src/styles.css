@@ -55,3 +55,6 @@ body { margin: 0; min-width: 320px; background: #f4f7fb; }
 .chat-input { margin: 14px 0; align-items: stretch; }
 .chat-input textarea { resize: none; }
 @media (max-width: 768px) { .chat-bubble { max-width: 90%; } .chat-messages { max-height: 58vh; } }
+
+.monitor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.runtime-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 16px; }
