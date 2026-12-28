@@ -4,6 +4,7 @@ import com.example.agentlearning.agent.ModelCallExecutor;
 import com.example.agentlearning.mapper.ConversationSummaryMapper;
 import com.example.agentlearning.model.AgentMessage;
 import com.example.agentlearning.model.ConversationSummary;
+import com.example.agentlearning.model.ConversationSummaryHistory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -24,11 +25,14 @@ public class ConversationSummaryService {
 
     private final ConversationSummaryMapper summaryMapper;
     private final ModelCallExecutor modelCallExecutor;
+    private final ConversationSummaryPersistenceService persistenceService;
 
     public ConversationSummaryService(ConversationSummaryMapper summaryMapper,
-                                      ModelCallExecutor modelCallExecutor) {
+                                      ModelCallExecutor modelCallExecutor,
+                                      ConversationSummaryPersistenceService persistenceService) {
         this.summaryMapper = summaryMapper;
         this.modelCallExecutor = modelCallExecutor;
+        this.persistenceService = persistenceService;
     }
 
     /**
@@ -85,12 +89,17 @@ public class ConversationSummaryService {
                 return previousSummary;
             }
             long lastIncludedId = batch.getLast().id();
-            summaryMapper.upsert(conversationId, updatedSummary, lastIncludedId);
+            persistenceService.saveNextVersion(conversationId, updatedSummary, lastIncludedId);
             return updatedSummary;
         } catch (RuntimeException exception) {
             LOGGER.warn("Conversation summarization failed; retaining previous summary: {}", exception.getMessage());
             return previousSummary;
         }
+    }
+
+    /** Returns immutable summary versions from newest to oldest. */
+    public List<ConversationSummaryHistory> history(String conversationId) {
+        return summaryMapper.findHistoryByConversationId(conversationId);
     }
 
     /** Keeps both the beginning and end of one unusually large message. */
