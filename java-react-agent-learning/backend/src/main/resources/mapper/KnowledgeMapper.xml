@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.agentlearning.mapper.KnowledgeMapper">
+    <resultMap id="DocumentMap" type="com.example.agentlearning.model.KnowledgeDocument">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="knowledge_base_id" javaType="java.lang.String"/>
+            <arg column="file_name" javaType="java.lang.String"/>
+            <arg column="content_type" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="chunk_count" javaType="java.lang.Integer"/>
+            <arg column="error_message" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="ChunkMap" type="com.example.agentlearning.model.KnowledgeChunk">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="document_id" javaType="java.lang.String"/>
+            <arg column="knowledge_base_id" javaType="java.lang.String"/>
+            <arg column="chunk_index" javaType="java.lang.Integer"/>
+            <arg column="content" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+    <insert id="insertDocument">
+        INSERT INTO knowledge_document(id, knowledge_base_id, file_name, content_type, status, chunk_count, error_message)
+        VALUES(#{document.id}, #{document.knowledgeBaseId}, #{document.fileName}, #{document.contentType},
+               #{document.status}, #{document.chunkCount}, #{document.errorMessage})
+    </insert>
+    <update id="updateDocumentStatus">
+        UPDATE knowledge_document SET status = #{status}, chunk_count = #{chunkCount},
+            error_message = #{errorMessage} WHERE id = #{id}
+    </update>
+    <insert id="insertChunk">
+        INSERT INTO knowledge_chunk(document_id, knowledge_base_id, chunk_index, content)
+        VALUES(#{documentId}, #{knowledgeBaseId}, #{chunkIndex}, #{content})
+    </insert>
+    <select id="findDocuments" resultMap="DocumentMap">
+        SELECT id, knowledge_base_id, file_name, content_type, status, chunk_count, error_message, created_at
+        FROM knowledge_document WHERE knowledge_base_id = #{knowledgeBaseId} ORDER BY created_at DESC
+    </select>
+    <select id="searchChunks" resultMap="ChunkMap">
+        SELECT id, document_id, knowledge_base_id, chunk_index, content
+        FROM knowledge_chunk
+        WHERE knowledge_base_id = #{knowledgeBaseId}
+          AND content ILIKE '%' || #{query} || '%'
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <delete id="deleteDocument">
+        DELETE FROM knowledge_document WHERE id = #{id} AND knowledge_base_id = #{knowledgeBaseId}
+    </delete>
+</mapper>
