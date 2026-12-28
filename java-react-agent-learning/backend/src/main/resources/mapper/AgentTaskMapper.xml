@@ -60,6 +60,25 @@
             <arg column="created_at" javaType="java.time.OffsetDateTime"/>
         </constructor>
     </resultMap>
+    <select id="findNextRunnableForUpdate" resultMap="TaskMap">
+        SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
+        FROM agent_task
+        WHERE status = 'RUNNING'
+          AND (worker_claim_token IS NULL OR worker_claimed_at &lt; CURRENT_TIMESTAMP - INTERVAL '90 seconds')
+        ORDER BY updated_at
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+    </select>
+    <update id="claimWorker">
+        UPDATE agent_task
+        SET worker_claim_token = #{claimToken}, worker_claimed_at = CURRENT_TIMESTAMP
+        WHERE id = #{taskId} AND status = 'RUNNING'
+          AND (worker_claim_token IS NULL OR worker_claimed_at &lt; CURRENT_TIMESTAMP - INTERVAL '90 seconds')
+    </update>
+    <update id="releaseWorkerClaim">
+        UPDATE agent_task SET worker_claim_token = NULL, worker_claimed_at = NULL
+        WHERE id = #{taskId} AND worker_claim_token = #{claimToken}
+    </update>
     <select id="findCheckpoints" resultMap="TaskCheckpointMap">
         SELECT id, task_id, step_code, step_order, status, output, updated_at
         FROM agent_task_checkpoint WHERE task_id = #{taskId} ORDER BY step_order
