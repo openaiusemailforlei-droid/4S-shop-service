@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Input, List, Space, Spin, Tag, Typography } from 'antd';
-import { SendOutlined, UserOutlined, RobotOutlined } from '@ant-design/icons';
+import { SendOutlined, UserOutlined, RobotOutlined, StopOutlined } from '@ant-design/icons';
 import axios from 'axios';
 import { streamAgentChat, type AgentStreamResult } from '../api/agentStreamApi';
 
@@ -16,6 +16,9 @@ export function AgentChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [executionTrace, setExecutionTrace] = useState<string[]>([]);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   // Restore the last conversation pointer; the full history remains in PostgreSQL.
   useEffect(() => {
@@ -42,6 +45,8 @@ export function AgentChatPage() {
     setError(undefined);
     setExecutionTrace([]);
     let completedResult: AgentStreamResult | undefined;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     try {
       await streamAgentChat(
         conversationId,
@@ -62,6 +67,7 @@ export function AgentChatPage() {
           setExecutionTrace(result.executionTrace ?? []);
         },
         (messageText) => setError(messageText),
+        controller.signal,
       );
       if (completedResult) {
         const history = await axios.get<StoredMessage[]>(`/api/agent/conversations/${encodeURIComponent(completedResult.conversationId)}/messages`);
@@ -70,8 +76,22 @@ export function AgentChatPage() {
           .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content })));
       }
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Agent 请求失败，请检查服务配置。');
+      if (requestError instanceof DOMException && requestError.name === 'AbortError') {
+        setMessages((current) => {
+          const next = [...current];
+          const last = next[next.length - 1];
+          if (last?.role === 'assistant') {
+            if (last.content.trim()) next[next.length - 1] = { ...last, content: last.content + '\\n\\n[本次回答已中断，未作为完整回答保存]' };
+            else next.pop();
+          }
+          return next;
+        });
+        setError('已发送中断请求。服务端会在下一个模型 Token 回调时停止流式生成。');
+      } else {
+        setError(requestError instanceof Error ? requestError.message : 'Agent 请求失败，请检查服务配置。');
+      }
     } finally {
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
       setLoading(false);
     }
   }
@@ -94,7 +114,7 @@ export function AgentChatPage() {
         {executionTrace.length > 0 && <Alert type="info" showIcon message="本次 LangGraph4j 执行轨迹" description={executionTrace.join(' → ')} />}
         <Space.Compact className="chat-input" style={{ width: '100%' }}>
           <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={(event) => { if (!event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行" />
-          <Button type="primary" icon={<SendOutlined />} loading={loading} onClick={() => void sendMessage()}>发送</Button>
+          {loading ? <Button danger icon={<StopOutlined />} onClick={() => abortControllerRef.current?.abort()}>中断</Button> : <Button type="primary" icon={<SendOutlined />} onClick={() => void sendMessage()}>发送</Button>}
         </Space.Compact>
         {conversationId && <Text type="secondary">会话 ID：{conversationId}</Text>}
       </Card>
