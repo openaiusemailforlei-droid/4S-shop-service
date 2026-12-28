@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, List, Space, Spin, Tag, Typography } from 'antd';
 import { SendOutlined, UserOutlined, RobotOutlined } from '@ant-design/icons';
 import axios from 'axios';
+import { streamAgentChat, type AgentStreamResult } from '../api/agentStreamApi';
 
 const { Title, Paragraph, Text } = Typography;
 interface ChatMessage { role: 'user' | 'assistant'; content: string; }
@@ -32,25 +33,45 @@ export function AgentChatPage() {
   async function sendMessage() {
     const message = input.trim();
     if (!message || loading) return;
-    setMessages((current) => [...current, { role: 'user', content: message }]);
+    setMessages((current) => [
+      ...current,
+      { role: 'user', content: message },
+      { role: 'assistant', content: '' },
+    ]);
     setInput('');
     setLoading(true);
     setError(undefined);
     setExecutionTrace([]);
+    let completedResult: AgentStreamResult | undefined;
     try {
-      const response = await axios.post<ChatResponse>('/api/agent/chat', { conversationId, message });
-      setConversationId(response.data.conversationId);
-      window.localStorage.setItem('agent-learning-conversation-id', response.data.conversationId);
-      setExecutionTrace(response.data.executionTrace ?? []);
-      const history = await axios.get<StoredMessage[]>(`/api/agent/conversations/${encodeURIComponent(response.data.conversationId)}/messages`);
-      setMessages(history.data
-        .filter((item) => item.role === 'user' || item.role === 'assistant')
-        .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content })));
+      await streamAgentChat(
+        conversationId,
+        message,
+        (token) => setMessages((current) => {
+          const next = [...current];
+          const lastIndex = next.length - 1;
+          const lastMessage = next[lastIndex];
+          if (lastMessage?.role === 'assistant') {
+            next[lastIndex] = { ...lastMessage, content: lastMessage.content + token };
+          }
+          return next;
+        }),
+        (result) => {
+          completedResult = result;
+          setConversationId(result.conversationId);
+          window.localStorage.setItem('agent-learning-conversation-id', result.conversationId);
+          setExecutionTrace(result.executionTrace ?? []);
+        },
+        (messageText) => setError(messageText),
+      );
+      if (completedResult) {
+        const history = await axios.get<StoredMessage[]>(`/api/agent/conversations/${encodeURIComponent(completedResult.conversationId)}/messages`);
+        setMessages(history.data
+          .filter((item) => item.role === 'user' || item.role === 'assistant')
+          .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content })));
+      }
     } catch (requestError) {
-      const detail = axios.isAxiosError(requestError)
-        ? (requestError.response?.data?.detail as string | undefined)
-        : undefined;
-      setError(detail ?? '请求失败。请确认后端、数据库和 LLM 配置。');
+      setError(requestError instanceof Error ? requestError.message : 'Agent 请求失败，请检查服务配置。');
     } finally {
       setLoading(false);
     }
@@ -58,7 +79,7 @@ export function AgentChatPage() {
 
   return (
     <main className="lesson-page chat-page">
-      <div className="lesson-hero"><Tag color="cyan">LANGGRAPH4J · SPRING AI</Tag><Title level={2}>Agent 对话工作台</Title><Paragraph>用户消息进入 LangGraph4j StateGraph，经过输入校验、上下文准备、模型与工具执行节点后返回。会话历史保存在 PostgreSQL。</Paragraph></div>
+      <div className="lesson-hero"><Tag color="cyan">LANGGRAPH4J · SPRING AI</Tag><Title level={2}>Agent 对话工作台</Title><Paragraph>用户消息进入 LangGraph4j StateGraph，经过输入校验、上下文准备、模型与工具执行节点后以 SSE 逐段返回。会话历史保存在 PostgreSQL。</Paragraph></div>
       <Card className="lesson-card chat-card">
         <div className="chat-messages">
           {messages.length === 0 && <div className="chat-empty"><RobotOutlined /><Title level={4}>开始一次 Agent 对话</Title><Text type="secondary">试着问：企业级 Agent Runtime 需要处理哪些异常？</Text></div>}
@@ -68,7 +89,7 @@ export function AgentChatPage() {
               <div className="chat-bubble"><Text strong>{item.role === 'user' ? '你' : 'Agent 导师'}</Text><Paragraph className="multiline-text">{item.content}</Paragraph></div>
             </List.Item>
           )} />
-          {loading && <div className="chat-loading"><Spin size="small" /> <Text type="secondary">Agent 正在执行 Graph...</Text></div>}
+          {loading && <div className="chat-loading"><Spin size="small" /> <Text type="secondary">Agent 正在流式执行 Graph...</Text></div>}
         </div>
         {error && <Alert type="error" showIcon message={error} />}
         {executionTrace.length > 0 && <Alert type="info" showIcon message="本次 LangGraph4j 执行轨迹" description={executionTrace.join(' → ')} />}
