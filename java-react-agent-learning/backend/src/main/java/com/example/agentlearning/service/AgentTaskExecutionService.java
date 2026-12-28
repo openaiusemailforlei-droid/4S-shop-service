@@ -89,7 +89,16 @@ public class AgentTaskExecutionService {
 
             task = mapper.findById(taskId);
             if (task != null && "RUNNING".equals(task.status())) {
-                taskService.transition(taskId, "complete", null, "task-worker");
+                try {
+                    taskService.transition(taskId, "complete", null, "task-worker");
+                } catch (IllegalStateException stateChanged) {
+                    AgentTask latest = mapper.findById(taskId);
+                    if (latest != null && "RUNNING".equals(latest.status())) {
+                        throw stateChanged;
+                    }
+                    // A user pause/cancel/approval transition won the race; do not compensate completed work.
+                    LOGGER.info("Task {} state changed while worker was finishing", taskId);
+                }
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
