@@ -1,6 +1,8 @@
 package com.example.agentlearning.agent;
 
 import com.example.agentlearning.service.KnowledgeService;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
@@ -16,14 +18,22 @@ import java.util.List;
 public class AgentTools {
 
     private final KnowledgeService knowledgeService;
+    private final ObservationRegistry observationRegistry;
 
-    public AgentTools(KnowledgeService knowledgeService) {
+    public AgentTools(KnowledgeService knowledgeService, ObservationRegistry observationRegistry) {
         this.knowledgeService = knowledgeService;
+        this.observationRegistry = observationRegistry;
     }
 
     @Tool(description = "Explain a supported enterprise AI Agent engineering topic.")
     public String explainEngineeringTopic(
             @ToolParam(description = "Topic such as Runtime, RAG, MCP, reliability, or memory") String topic) {
+        return Observation.createNotStarted("agent.tool.call", observationRegistry)
+                .lowCardinalityKeyValue("tool", "explainEngineeringTopic")
+                .observe(() -> explainEngineeringTopicInternal(topic));
+    }
+
+    private String explainEngineeringTopicInternal(String topic) {
         if (topic == null || topic.isBlank()) {
             return "Please provide a topic.";
         }
@@ -46,6 +56,12 @@ public class AgentTools {
     @Tool(description = "Search the enterprise engineering knowledge base for relevant text passages.")
     public String searchEngineeringKnowledge(
             @ToolParam(description = "Keywords or a short phrase to search") String query) {
+        return Observation.createNotStarted("agent.tool.call", observationRegistry)
+                .lowCardinalityKeyValue("tool", "searchEngineeringKnowledge")
+                .observe(() -> searchEngineeringKnowledgeInternal(query));
+    }
+
+    private String searchEngineeringKnowledgeInternal(String query) {
         List<String> matches = knowledgeService.searchRelevant("engineering-notes", query);
         if (matches.isEmpty()) {
             return "No matching knowledge passages were found. Explain that the uploaded knowledge base has no matching content; do not invent citations.";
