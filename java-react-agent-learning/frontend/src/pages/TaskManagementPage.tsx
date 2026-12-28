@@ -86,7 +86,7 @@ export function TaskManagementPage() {
       <Modal title="创建长任务" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => void submitCreate()} okText="创建">
         <Form form={form} layout="vertical">
           <Form.Item name="title" label="任务名称" rules={[{ required: true, message: '请输入任务名称' }]}><Input maxLength={200} /></Form.Item>
-          <Form.Item name="description" label="任务描述" rules={[{ required: true, message: '请输入任务描述' }]}><Input.TextArea rows={4} maxLength={4000} /></Form.Item>
+          <Form.Item name="description" label="任务描述" rules={[{ required: true, message: '请输入任务描述' }]}><Input.TextArea rows={4} maxLength={4000} placeholder="普通任务可填写任意说明；示例：Reserve item [reserve:SKU-001:2] [simulate-failure]" /></Form.Item>
         </Form>
       </Modal>
       <Modal title={`任务执行轨迹：${selectedTask?.title ?? ''}`} open={checkpointOpen} onCancel={() => setCheckpointOpen(false)} footer={null} width={760}>
