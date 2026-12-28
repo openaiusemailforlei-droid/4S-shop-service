@@ -43,7 +43,7 @@
     <select id="searchChunks" resultMap="ChunkMap">
         WITH query_terms AS (
             SELECT DISTINCT lower(token) AS term
-            FROM regexp_split_to_table(#{query}, '[[:space:],，]+') AS token
+            FROM regexp_split_to_table(#{query}, '[[:space:],，]+') AS split(token)
             WHERE length(token) &gt; 1
         )
         SELECT chunk.id, chunk.document_id, chunk.knowledge_base_id, chunk.chunk_index, chunk.content
