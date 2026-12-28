@@ -35,7 +35,7 @@ export function KnowledgeBasePage() {
       await refresh();
     } catch (cause) {
       const detail = axios.isAxiosError(cause) ? cause.response?.data?.detail : undefined;
-      message.error(typeof detail === 'string' ? detail : '上传失败。当前仅支持 UTF-8 TXT / MD 文件。');
+      message.error(typeof detail === 'string' ? detail : '上传失败。支持 TXT / MD；PDF / DOCX / PPTX 需要配置 LLAMA_CLOUD_API_KEY。');
     } finally { setLoading(false); }
   }
 
@@ -58,7 +58,7 @@ export function KnowledgeBasePage() {
 
   return <main className="lesson-page">
     <div className="lesson-hero"><Tag color="cyan">KNOWLEDGE ENGINEERING</Tag><Title level={2}>知识库与 RAG</Title>
-      <Paragraph>当前实现文本解析、Chunk 切分、重叠窗口、元数据持久化和关键词检索。这里不会把 PostgreSQL 关键词查询冒充 Embedding / Milvus 向量检索。</Paragraph></div>
+      <Paragraph>当前实现 TXT / Markdown 本地解析、PDF / DOCX / PPTX 的 LlamaParse API 解析、Chunk 切分和元数据持久化。配置 Milvus 与 Embedding 后，Agent 检索会切换为向量语义检索；未启用时明确回退到 PostgreSQL 关键词检索。</Paragraph></div>
     <Card className="lesson-card" title="知识库文档">
       <Space wrap style={{ marginBottom: 16 }}>
         <Text type="secondary">Knowledge Base ID</Text>
