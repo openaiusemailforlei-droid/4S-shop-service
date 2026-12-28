@@ -81,7 +81,7 @@ export function AgentChatPage() {
           const next = [...current];
           const last = next[next.length - 1];
           if (last?.role === 'assistant') {
-            if (last.content.trim()) next[next.length - 1] = { ...last, content: last.content + '\\n\\n[本次回答已中断，未作为完整回答保存]' };
+            if (last.content.trim()) next[next.length - 1] = { ...last, content: last.content + '\n\n[本次回答已中断，未作为完整回答保存]' };
             else next.pop();
           }
           return next;
