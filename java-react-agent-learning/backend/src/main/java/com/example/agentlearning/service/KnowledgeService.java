@@ -2,6 +2,8 @@ package com.example.agentlearning.service;
 
 import com.example.agentlearning.knowledge.KnowledgeChunker;
 import com.example.agentlearning.knowledge.LlamaParseClient;
+import com.example.agentlearning.knowledge.MilvusKnowledgeVectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import com.example.agentlearning.mapper.KnowledgeMapper;
 import com.example.agentlearning.model.KnowledgeChunk;
 import com.example.agentlearning.model.KnowledgeDocument;
@@ -26,12 +28,15 @@ public class KnowledgeService {
     private final KnowledgeMapper mapper;
     private final KnowledgeChunker chunker;
     private final LlamaParseClient llamaParseClient;
+    private final ObjectProvider<MilvusKnowledgeVectorStore> vectorStoreProvider;
 
     public KnowledgeService(KnowledgeMapper mapper, KnowledgeChunker chunker,
-                            LlamaParseClient llamaParseClient) {
+                            LlamaParseClient llamaParseClient,
+                            ObjectProvider<MilvusKnowledgeVectorStore> vectorStoreProvider) {
         this.mapper = mapper;
         this.chunker = chunker;
         this.llamaParseClient = llamaParseClient;
+        this.vectorStoreProvider = vectorStoreProvider;
     }
 
     @Transactional
@@ -72,6 +77,8 @@ public class KnowledgeService {
         for (int index = 0; index < chunks.size(); index++) {
             mapper.insertChunk(documentId, knowledgeBaseId, index, chunks.get(index));
         }
+        // Milvus is optional; the deterministic document/chunk IDs allow controlled re-indexing.
+        vectorStoreProvider.ifAvailable(store -> store.index(knowledgeBaseId, documentId, chunks));
         mapper.updateDocumentStatus(documentId, "READY", chunks.size(), null);
         return mapper.findDocuments(knowledgeBaseId).stream()
                 .filter(item -> item.id().equals(documentId)).findFirst()
@@ -80,6 +87,19 @@ public class KnowledgeService {
 
     public List<KnowledgeDocument> list(String knowledgeBaseId) {
         return mapper.findDocuments(knowledgeBaseId);
+    }
+
+    public List<String> searchRelevant(String knowledgeBaseId, String query) {
+        if (query == null || query.isBlank()) {
+            throw new IllegalArgumentException("请输入检索关键词");
+        }
+        MilvusKnowledgeVectorStore vectorStore = vectorStoreProvider.getIfAvailable();
+        if (vectorStore != null) {
+            return vectorStore.search(knowledgeBaseId, query.trim(), 5);
+        }
+        return mapper.searchChunks(knowledgeBaseId, query.trim(), 10).stream()
+                .map(chunk -> "[document=" + chunk.documentId() + ", chunk=" + chunk.chunkIndex() + "] " + chunk.content())
+                .toList();
     }
 
     public List<KnowledgeChunk> search(String knowledgeBaseId, String query) {
