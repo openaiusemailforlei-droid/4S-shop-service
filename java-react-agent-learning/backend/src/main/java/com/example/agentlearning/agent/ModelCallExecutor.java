@@ -6,6 +6,7 @@ import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import jakarta.annotation.PreDestroy;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.StaticToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
@@ -44,11 +45,11 @@ public class ModelCallExecutor {
     private final Retry retry;
     private final CircuitBreaker circuitBreaker;
 
-    public ModelCallExecutor(ObjectProvider<ChatClient.Builder> builderProvider, AgentTools tools,
+    public ModelCallExecutor(ObjectProvider<ChatModel> chatModelProvider, AgentTools tools,
                              ObjectProvider<ToolCallbackProvider> mcpProvider,
                              @org.springframework.beans.factory.annotation.Value("${agent.tools.mcp-allowlist:}") String mcpAllowlist) {
-        ChatClient.Builder builder = builderProvider.getIfAvailable();
-        this.chatClient = builder == null ? null : builder.build();
+        ChatModel chatModel = chatModelProvider.getIfAvailable();
+        this.chatClient = chatModel == null ? null : ChatClient.create(chatModel);
         this.tools = tools;
         this.mcpToolCallbackProvider = filterMcpTools(mcpProvider.getIfAvailable(), mcpAllowlist);
         this.executor = new ThreadPoolExecutor(
