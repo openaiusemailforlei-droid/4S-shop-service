@@ -23,7 +23,8 @@ public interface AgentTaskMapper {
     List<AgentTask> findRecoverableTasks();
 
     int claimWorker(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
-    int releaseWorkerClaim(@Param("taskId") String taskId, @Param("claimToken") String claimToken);\n    int renewWorkerClaim(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
+    int releaseWorkerClaim(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
+    int renewWorkerClaim(@Param("taskId") String taskId, @Param("claimToken") String claimToken);
 
     List<AgentTaskCheckpoint> findCheckpoints(@Param("taskId") String taskId);
 
