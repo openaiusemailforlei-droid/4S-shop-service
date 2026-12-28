@@ -1,76 +1,80 @@
 # Agent 工程学院（Java + React）
 
-这是一个通过真实应用逐步学习企业级 AI Agent 工程实践的项目。每个阶段都遵循“先做出功能，再从页面追踪代码和架构”的方式。
+通过一个真实的企业级 Agent 应用，逐步学习 Agent Runtime、LangGraph4j、可靠性、上下文工程、RAG、MCP、长任务、安全、可观测性与评估。
 
-> 开发分支：`java-react-agent-learning`。项目独立放在本仓库的 `java-react-agent-learning/` 目录，不覆盖仓库原有项目。
+> 开发分支：`java-react-agent-learning`。本项目位于仓库的 `java-react-agent-learning/` 子目录，不覆盖仓库原有项目。
 
 ## 技术栈
 
-| 层 | 技术 | 当前用途 |
+| 层 | 技术 | 职责 |
 |---|---|---|
-| 前端 | React 19、TypeScript、Vite、Ant Design | 学习总览、Graph 实验、Agent 对话、任务审批、知识库 |
-| 后端 | Java 21、Spring Boot 3.5.x | REST API、业务分层、配置与异常处理 |
-| Agent 编排 | LangGraph4j 1.9.x | StateGraph、Node、Edge、真实模型执行节点 |
-| 模型接入 | Spring AI 1.1.x | Chat Model、Tool Calling |
-| 数据访问 | MyBatis XML | 所有业务 SQL 独立放在 Mapper XML |
-| 主数据库 | PostgreSQL 16 | 课程、会话、消息、任务、审批、知识文档和 Chunk |
-| 可靠性 | Resilience4j | 模型调用重试、熔断；应用层有并发限制和请求超时 |
-| 知识工程 | LlamaIndex / LlamaParse（规划接入） | 复杂文档解析服务；Java 端编排知识管线 |
-| 后续基础设施 | Redis、Milvus、RabbitMQ、OpenTelemetry | 会话缓存、向量检索、异步任务和可观测性 |
+| 前端 | React 19、TypeScript、Vite、Ant Design | 学习总览、Agent 对话、Graph 实验、知识库、任务、监控、评估 |
+| 后端 | Java 21、Spring Boot 3.5.x | REST API、业务分层、配置和异常处理 |
+| Agent 编排 | LangGraph4j 1.9.x | StateGraph、Node、Edge、执行状态和轨迹 |
+| 模型接入 | Spring AI 1.1.x | Chat Model、Embedding、Tool Calling |
+| 工具协议 | Spring AI MCP Client | 可选 Streamable HTTP MCP Server 连接 |
+| 数据访问 | MyBatis XML | 业务 SQL 全部独立放在 Mapper XML |
+| 持久化 | PostgreSQL 16 | 课程、会话、消息、任务、审批、文档和 Chunk |
+| 短期上下文 | Redis 7 | 有 TTL 的最近会话上下文缓存；PostgreSQL 是事实来源 |
+| 向量检索 | Milvus 2.6 + Java SDK | 可选 Embedding、向量索引和语义检索 |
+| 文档解析 | LlamaParse API | 可选 PDF / DOCX / PPTX 解析 |
+| 可靠性 | Resilience4j + 有界线程池 | 瞬时错误重试、熔断、并发限制、超时和队列上限 |
 
-LlamaIndex 的主要开源框架能力以 Python/TypeScript 生态为主。本项目不会将其描述成完整的 Java 原生框架。当前 Java 版本已实现文本入库和关键词检索；后续通过 LlamaParse 服务解析复杂文档，并在 Java 端完成 Embedding、Milvus 向量检索、混合检索与 Rerank。
+**LlamaIndex 说明：** LlamaIndex 的主流开源框架能力以 Python / TypeScript 生态为主。本项目没有把它包装成 Java 原生框架；Java 端直接通过 LlamaParse API 使用文档解析能力，并在 Java 中实现 Chunk、Embedding、Milvus 检索和 Agent 集成。
 
-## 当前已实现
+## 已实现功能
 
-### 1. 学习平台
-- React 学习总览和课程详情。
-- 学习模块从 Spring Boot API 加载，课程内容来自 PostgreSQL。
-- 每个课程包含学习目标、概念、流程、代码示例和面试题。
+### 学习与 Agent Runtime
+- 8 个学习模块，均有第一版课程内容、学习目标、关键概念、执行流程、代码示例和面试题。
+- LangGraph4j Graph 实验页面展示节点执行轨迹。
+- 真实模型执行链路：输入校验 → 上下文准备 → 模型与工具执行 → 结束。
+- 模型未配置时应用仍可启动；对话 API 返回明确的服务未启用错误，不会伪造模型回答。
+- 内置只读知识解释和知识库检索工具；工具不会执行任意 SQL、Shell 或代码。
 
-### 2. Agent Runtime
-- LangGraph4j 确定性 Graph 演示：输入校验、状态更新、执行轨迹。
-- 真实模型执行 Graph：输入校验 → 上下文准备 → 模型与工具执行 → 结束。
-- Spring AI ChatClient 负责模型调用；白名单工具提供 Agent 工程知识说明和知识库检索。
-- 前端展示本次 Graph 执行轨迹。
-- 没有配置模型时，应用仍可启动；调用对话 API 会返回明确的服务未启用错误，不会伪造模型回答。
+### 会话与可靠性
+- PostgreSQL 保存完整会话与消息历史。
+- Redis 缓存最近上下文，TTL 12 小时；Redis 不可用时回退到 PostgreSQL。
+- 每次模型请求只取有界上下文（最多 24 条消息、18,000 字符）。
+- 模型请求使用固定大小线程池、有界队列和 45 秒超时。
+- Resilience4j 对网络瞬态错误最多尝试两次，并通过 Circuit Breaker 保护下游。
+- 用户消息先持久化；模型失败不会丢失原始用户输入。
 
-### 3. 会话与上下文
-- PostgreSQL 保存会话和完整消息历史。
-- 每次模型调用最多选取最近 24 条消息，并受 18,000 字符预算限制。
-- 前端保存最近会话 ID，并在刷新后恢复历史。
-- 模型调用不包在数据库事务中，避免长时间占用数据库连接；用户消息先落库，模型失败时仍可追踪原始请求。
+### RAG 与文档知识库
+- TXT / Markdown 本地解析。
+- PDF / DOCX / PPTX 通过 LlamaParse API 解析（需要 `LLAMA_CLOUD_API_KEY`）。
+- 文本清洗、重叠 Chunk、文档元数据和 Chunk 通过 MyBatis / PostgreSQL 保存。
+- 可选 Milvus 向量索引与语义检索（需要 Embedding API Key 和 Milvus 服务）。
+- 向量功能关闭时使用 PostgreSQL 关键词检索，不会把关键词检索冒充向量检索。
+- 删除文档时同步清理对应向量记录。
+- 提供基础检索评估：用固定查询和期望词检查检索覆盖率；这不是完整的 LLM-as-a-judge 质量评估。
 
-### 4. 可靠性基础
-- 模型请求使用固定大小线程池和有界队列。
-- 单次模型请求 45 秒超时，队列满时快速拒绝。
-- Resilience4j 对网络瞬态错误最多尝试两次，并使用 Circuit Breaker。
-- 当前工具仅提供只读知识检索与知识解释；没有将写操作暴露给模型。
-- 注意：Java Future 超时后会发出线程中断请求，但第三方 HTTP 客户端是否立即停止底层网络请求仍取决于其实现；生产环境还应配置底层 HTTP connect/read timeout。
-
-### 5. 知识库
-- 支持 TXT / Markdown 上传，2 MB 大小限制。
-- 按字符窗口切分并保留 Chunk overlap。
-- 文档元数据和 Chunk 使用 MyBatis XML 持久化到 PostgreSQL。
-- 支持关键词检索、文档列表和删除。
-- 当前检索是 PostgreSQL ILIKE 关键词检索，**不是向量检索或 Hybrid Search**。
-- PDF / Office、LlamaParse、Embedding、Milvus 和 Reranker 尚待接入。
-
-### 6. 长任务与人工审批
-- 任务状态保存在 PostgreSQL。
+### 长任务与审批
+- PostgreSQL 持久化任务状态。
 - 支持创建、启动、暂停、恢复、请求审批、批准、拒绝、重试、完成、失败和取消。
-- Service 校验状态机，SQL 使用预期旧状态更新，避免并发状态覆盖。
-- 当前实现的是持久化状态管理演示，不是已经具备 Checkpoint 的后台任务执行引擎；任务调度、进程重启恢复、Saga 补偿仍需继续建设。
+- Service 层校验状态机；SQL 使用预期旧状态更新，避免并发状态覆盖。
+- 当前实现是任务状态管理与人工审批学习版，尚不等同于完整的后台 Worker、LangGraph4j Checkpoint 恢复和 Saga 补偿引擎。
+
+### 运行监控
+- 展示模型是否可用、熔断状态、活跃请求数、队列长度、MCP / Milvus / LlamaParse 配置状态。
+- Actuator 暴露 health、info、metrics。
+- 目前还没有完整 OpenTelemetry Trace、Token 成本分析和生产告警规则。
 
 ## 本地启动
 
 前置条件：JDK 21、Maven 3.9+、Node.js 22+、Docker Compose。
 
-### 1. 启动 PostgreSQL
+### 1. 启动 PostgreSQL 和 Redis
 
-在项目目录执行：
+在 `java-react-agent-learning/` 目录执行：
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres redis
+```
+
+可选：需要 Milvus 向量检索时启动向量服务：
+
+```bash
+docker compose --profile vector up -d
 ```
 
 ### 2. 启动 Java 后端
@@ -80,20 +84,44 @@ cd backend
 mvn spring-boot:run
 ```
 
-默认不启用 LLM，因此不配置密钥也可以启动数据库 API、课程、任务与知识库功能。
+默认不启用 Chat Model 和 Embedding，因此不配置密钥也可以使用课程、任务状态、PostgreSQL 文本知识库等功能。
 
-如需真实模型对话，在环境变量中设置：
+需要启用真实模型对话时，设置环境变量后启动：
 
 ```bash
-LLM_API_KEY=你的模型API密钥
-SPRING_AI_MODEL_CHAT=openai
-AGENT_MODEL_ENABLED=true
-LLM_MODEL=gpt-4.1-mini
+export LLM_API_KEY=your-api-key
+export SPRING_AI_MODEL_CHAT=openai
+export LLM_MODEL=gpt-4.1-mini
+mvn spring-boot:run
 ```
 
-同时可设置 `LLM_BASE_URL` 指向兼容 OpenAI API 的服务地址。不要把真实 API Key 提交到 GitHub。
+需要启用 LlamaParse 文档解析：
+
+```bash
+export LLAMA_CLOUD_API_KEY=your-llama-cloud-api-key
+```
+
+需要启用 Milvus 语义检索：
+
+```bash
+export SPRING_AI_MODEL_EMBEDDING=openai
+export AGENT_RAG_VECTOR_ENABLED=true
+export MILVUS_URI=http://localhost:19530
+export MILVUS_TOKEN=root:Milvus
+```
+
+需要连接 MCP Streamable HTTP Server：
+
+```bash
+export MCP_CLIENT_ENABLED=true
+export MCP_SERVER_URL=http://localhost:8090
+```
+
+不要把任何真实 API Key 或生产密码提交到 GitHub。可参考项目根目录的 `.env.example`。
 
 ### 3. 启动 React 前端
+
+新开终端：
 
 ```bash
 cd frontend
@@ -104,41 +132,46 @@ npm run dev
 - 前端：`http://localhost:5173`
 - 后端健康检查：`http://localhost:8080/actuator/health`
 
+> PostgreSQL 的初始化 SQL 仅在 Docker 数据卷首次创建时自动执行。已有数据卷不会自动重新执行 schema / seed；升级数据库结构时请使用正式迁移脚本，不要为了更新表结构直接删除含有重要数据的数据卷。
+
 ## 主要 API
 
-| Method | Endpoint | 说明 |
+| Method | Endpoint | 用途 |
 |---|---|---|
-| POST | `/api/agent/chat` | 通过 LangGraph4j 执行一轮对话 |
-| GET | `/api/agent/conversations/{id}/messages` | 读取持久化消息 |
-| POST | `/api/tasks` | 创建长任务 |
-| GET | `/api/tasks` | 查询任务 |
-| POST | `/api/tasks/{id}/actions/{action}` | 执行状态转换 |
-| POST | `/api/knowledge/{baseId}/documents` | 上传 TXT / MD |
-| GET | `/api/knowledge/{baseId}/documents` | 查询文档 |
+| POST | `/api/agent/chat` | LangGraph4j Agent 对话 |
+| GET | `/api/agent/conversations/{id}/messages` | 读取会话消息 |
+| POST | `/api/agent/graph-demo` | 确定性 Graph 教学演示 |
+| GET | `/api/tasks` | 任务列表 |
+| POST | `/api/tasks` | 创建任务 |
+| POST | `/api/tasks/{id}/actions/{action}` | 任务状态转换 |
+| POST | `/api/knowledge/{baseId}/documents` | 上传文档 |
+| GET | `/api/knowledge/{baseId}/documents` | 文档列表 |
 | GET | `/api/knowledge/{baseId}/search?q=...` | 关键词检索 |
 | DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |
+| POST | `/api/evaluation/retrieval/{baseId}` | 检索覆盖率基线评估 |
+| GET | `/api/runtime/overview` | Runtime 运行概览 |
 
-## 代码规范
+## Java 代码规范
 
-- Controller 只处理 HTTP 输入输出和参数校验。
-- Service 承载业务规则与事务边界，依赖通过构造器注入。
-- Mapper 只声明接口，SQL 放在 `backend/src/main/resources/mapper/*.xml`。
-- 使用 DTO / record 明确 API 数据结构，不直接暴露 Mapper 实体作为输入。
-- 关键业务流程添加中文注释；注释解释设计原因，不重复代码本身。
-- 外部模型调用不应长时间占用数据库事务。
-- 模型工具采用 allowlist；不能让模型直接执行任意 SQL、Shell 或代码。
+- Controller 只处理 HTTP 输入输出与参数校验。
+- Service 承载业务规则和事务边界，依赖通过构造器注入。
+- Mapper 只定义接口，SQL 全部放在 `backend/src/main/resources/mapper/*.xml`。
+- 使用 DTO / record 明确 API 数据结构，不直接将数据库实体作为写入请求。
+- 关键流程提供中文注释，解释设计原因和边界。
+- 外部网络调用不应长时间占用数据库事务。
+- 模型生成的工具调用始终视为不可信输入；权限与业务校验必须在服务端完成。
 
-## 尚待完成的生产级模块
+## 尚待继续建设的生产级能力
 
-1. SSE 流式响应、取消请求和工具事件展示。
-2. Redis 短期会话状态、摘要记忆和长期记忆检索。
-3. LlamaParse 文档解析服务、Embedding、Milvus 向量库、Hybrid Search、Reranker 与 RAG 评估。
-4. MCP Client、工具 Schema 注册、工具级 RBAC/ABAC、租户隔离和审计。
-5. LangGraph4j Checkpoint、任务 Worker、暂停恢复、人工任务、Saga 补偿和重启恢复。
-6. 完整身份认证、权限管理、Prompt Injection 防护和敏感数据过滤。
-7. OpenTelemetry Trace、Metrics、成本统计、Golden Dataset 和 Agent 质量评估。
-8. 集成测试、容器化全栈部署和生产环境配置。
+1. 真正的 SSE Token 流式响应、取消和工具事件流。
+2. 长期记忆抽取、会话摘要、相关记忆检索与摘要版本管理。
+3. 完整 Hybrid Search、RRF、Reranker、引用定位和离线 RAG Golden Dataset。
+4. MCP 工具目录管理 UI、Schema 展示、按用户 / 租户授权和审计。
+5. 长任务 Worker、持久化 Checkpoint、进程重启恢复、Saga 补偿和失败恢复演练。
+6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
+7. OpenTelemetry Tracing、Token / 成本统计、质量评估和生产告警。
+8. 更完整的集成测试、端到端测试和容器化全栈部署。
 
 ## CI
 
-GitHub Actions 会分别执行 Java 21 的 `mvn verify` 和 React 的 TypeScript/Vite 构建。代码只有在 CI 实际通过后才能标记为构建通过。
+仓库配置了 GitHub Actions，分别执行 Java 21 的 `mvn verify` 和 React TypeScript / Vite 构建。只有 GitHub Actions 实际通过后，才能将构建标记为通过。
