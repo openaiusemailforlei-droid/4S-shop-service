@@ -13,6 +13,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +29,7 @@ public class AgentTaskWorker {
     private final AgentTaskMapper taskMapper;
     private final AgentTaskSagaService sagaService;
     private final TransactionTemplate transactionTemplate;
+    private final ConcurrentMap<String, String> activeClaims = new ConcurrentHashMap<>();
 
     public AgentTaskWorker(AgentTaskMapper taskMapper, AgentTaskSagaService sagaService,
                            PlatformTransactionManager transactionManager) {
@@ -40,6 +43,7 @@ public class AgentTaskWorker {
     public void poll() {
         WorkerClaim claim = transactionTemplate.execute(status -> claimNext());
         if (claim == null) return;
+        activeClaims.put(claim.task().id(), claim.claimToken());
         try {
             processOneStep(claim.task());
         } catch (RuntimeException exception) {
@@ -48,8 +52,20 @@ public class AgentTaskWorker {
                 failTask(latest, latest.currentStep(), exception.getMessage());
             }
         } finally {
+            activeClaims.remove(claim.task().id(), claim.claimToken());
             taskMapper.releaseWorkerClaim(claim.task().id(), claim.claimToken());
         }
+    }
+
+    /** Refreshes leases while a long-running step is still active on this instance. */
+    @Scheduled(fixedDelayString = "${agent.task-worker.lease-renew-interval-ms:30000}")
+    public void renewActiveClaims() {
+        activeClaims.forEach((taskId, claimToken) -> {
+            int renewed = taskMapper.renewWorkerClaim(taskId, claimToken);
+            if (renewed != 1) {
+                LOGGER.warn("Worker lease renewal lost for task {}", taskId);
+            }
+        });
     }
 
     private WorkerClaim claimNext() {
