@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: agent-learning-backend
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/agent_learning}
     username: ${DB_USERNAME:agent}
@@ -50,6 +54,8 @@ mybatis:
 agent:
   runtime:
     max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
+  memory:
+    redis-enabled: ${AGENT_REDIS_ENABLED:true}
   rag:
     vector-enabled: ${AGENT_RAG_VECTOR_ENABLED:false}
 
