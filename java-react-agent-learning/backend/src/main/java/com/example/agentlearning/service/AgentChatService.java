@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
-/** Coordinates PostgreSQL history, Redis short-term context and LangGraph4j execution. */
+/** Coordinates PostgreSQL history, Redis short-term context, long-term summaries and LangGraph4j. */
 @Service
 public class AgentChatService {
 
@@ -23,22 +23,25 @@ public class AgentChatService {
     private final AgentExecutionGraphService executionGraph;
     private final AgentMessageMapper messageMapper;
     private final ConversationContextCache contextCache;
+    private final ConversationSummaryService summaryService;
     private final Semaphore requestLimit;
 
     public AgentChatService(AgentExecutionGraphService executionGraph,
                             AgentMessageMapper messageMapper,
                             ConversationContextCache contextCache,
+                            ConversationSummaryService summaryService,
                             @Value("${agent.runtime.max-concurrent-requests:4}") int maxConcurrentRequests) {
         this.executionGraph = executionGraph;
         this.messageMapper = messageMapper;
         this.contextCache = contextCache;
+        this.summaryService = summaryService;
         this.requestLimit = new Semaphore(Math.max(1, maxConcurrentRequests));
     }
 
     /** Persists the user turn before the model call so failures never erase the original input. */
     public ChatTurnResult chat(AgentChatRequest request) {
         if (!executionGraph.isAvailable()) {
-            throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai、AGENT_MODEL_ENABLED=true。");
+            throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai。");
         }
         if (!requestLimit.tryAcquire()) {
             throw new IllegalStateException("当前 Agent 请求较多，请稍后重试。");
@@ -47,9 +50,17 @@ public class AgentChatService {
             String conversationId = resolveConversation(request);
             String cachedContext = contextCache.get(conversationId);
             messageMapper.insertMessage(conversationId, "user", request.message());
-            String context = cachedContext == null
-                    ? buildBoundedContext(messageMapper.findMessages(conversationId))
-                    : appendBounded(cachedContext, "user: " + request.message());
+
+            List<AgentMessage> history = messageMapper.findMessages(conversationId);
+            String summary = summaryService.refreshAndGet(conversationId, history);
+            String context;
+            if (cachedContext != null && history.size() <= MAX_CONTEXT_MESSAGES) {
+                context = appendBounded(cachedContext, "user: " + request.message());
+            } else {
+                String recent = buildBoundedContext(history);
+                context = summary.isBlank() ? recent
+                        : "Long-term conversation summary:\n" + summary + "\n\nRecent messages:\n" + recent;
+            }
 
             AgentExecutionGraphService.GraphExecutionResult graphResult;
             try {
@@ -87,7 +98,7 @@ public class AgentChatService {
         return id;
     }
 
-    /** Rebuilds a bounded window from PostgreSQL when Redis has no cache entry. */
+    /** Keeps only the most recent messages within the configured character budget. */
     private String buildBoundedContext(List<AgentMessage> history) {
         Deque<String> selected = new ArrayDeque<>();
         int remaining = MAX_CONTEXT_CHARACTERS;
