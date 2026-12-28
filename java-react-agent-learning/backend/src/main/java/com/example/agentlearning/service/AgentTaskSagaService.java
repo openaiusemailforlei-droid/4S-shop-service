@@ -56,6 +56,10 @@ public class AgentTaskSagaService {
 
     @Transactional
     public AgentTaskEffect compensate(String taskId, long effectId) {
+        AgentTask task = requireTask(taskId);
+        if (!"FAILED".equals(task.status())) {
+            throw new IllegalStateException("只有 FAILED 任务允许人工执行 Saga 补偿");
+        }
         AgentTaskEffect effect = sagaMapper.findEffectById(effectId);
         if (effect == null || !taskId.equals(effect.taskId())) {
             throw new IllegalArgumentException("Saga effect 不存在或不属于当前任务");
