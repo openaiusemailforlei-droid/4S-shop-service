@@ -50,7 +50,7 @@ services:
       MILVUS_URI: http://milvus:19530
       MCP_CLIENT_ENABLED: ${MCP_CLIENT_ENABLED:-false}
       MCP_SERVER_URL: ${MCP_SERVER_URL:-http://host.docker.internal:8090}
-      MCP_TOOL_ALLOWLIST: ${MCP_TOOL_ALLOWLIST:-}
+      MCP_TOOL_ALLOWLIST: ${MCP_TOOL_ALLOWLIST:-}\n      OTEL_TRACING_ENABLED: ${OTEL_TRACING_ENABLED:-false}\n      OTEL_TRACING_SAMPLING_PROBABILITY: ${OTEL_TRACING_SAMPLING_PROBABILITY:-0.1}\n      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -71,6 +71,19 @@ services:
       - backend
     ports:
       - "5173:80"
+
+
+  # Optional tracing UI and OTLP collector: enable with --profile observability.
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: agent-learning-jaeger
+    profiles: ["observability"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
 
   # Optional vector profile: docker compose --profile vector up -d
   etcd:
