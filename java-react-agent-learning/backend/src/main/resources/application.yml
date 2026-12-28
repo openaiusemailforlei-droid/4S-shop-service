@@ -21,7 +21,7 @@ spring:
   ai:
     model:
       chat: ${SPRING_AI_MODEL_CHAT:none}
-      embedding: ${SPRING_AI_MODEL_EMBEDDING:none}
+      embedding: ${SPRING_AI_MODEL_EMBEDDING:none}\n    image: none\n    audio:\n      transcription: none\n      speech: none\n    moderation: none
       audio:
         speech: ${SPRING_AI_MODEL_AUDIO_SPEECH:none}
         transcription: ${SPRING_AI_MODEL_AUDIO_TRANSCRIPTION:none}
