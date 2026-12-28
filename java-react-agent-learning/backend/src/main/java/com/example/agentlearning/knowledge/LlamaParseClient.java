@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -14,21 +15,26 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
 
-/**
- * Optional LlamaParse REST client for complex documents.
- * The integration is disabled unless LLAMA_CLOUD_API_KEY is configured.
- */
+/** Optional LlamaParse REST client for PDF and Office documents. */
 @Component
 public class LlamaParseClient {
 
     private static final String API_BASE_URL = "https://api.cloud.llamaindex.ai";
+    private static final Duration PARSE_TIMEOUT = Duration.ofSeconds(90);
+
     private final String apiKey;
     private final RestClient restClient;
 
     public LlamaParseClient(@Value("${LLAMA_CLOUD_API_KEY:}") String apiKey) {
         this.apiKey = apiKey;
-        this.restClient = RestClient.builder().baseUrl(API_BASE_URL)
-                .defaultHeader("Accept", MediaType.APPLICATION_JSON_VALUE).build();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(25));
+        this.restClient = RestClient.builder()
+                .baseUrl(API_BASE_URL)
+                .requestFactory(requestFactory)
+                .defaultHeader("Accept", MediaType.APPLICATION_JSON_VALUE)
+                .build();
     }
 
     public boolean isConfigured() {
@@ -36,8 +42,8 @@ public class LlamaParseClient {
     }
 
     /**
-     * Uploads a file, starts a parse job, and polls until Markdown is ready.
-     * The polling window is intentionally bounded to avoid tying up a request indefinitely.
+     * Uploads a file, starts a Parse job and polls its result.
+     * The remote call has bounded HTTP timeouts and a separate overall polling deadline.
      */
     public String parse(MultipartFile file) throws IOException {
         if (!isConfigured()) {
@@ -70,34 +76,66 @@ public class LlamaParseClient {
                 .body(Map.of("file_id", fileId, "tier", "agentic", "version", "latest"))
                 .retrieve()
                 .body(JsonNode.class);
-        String jobId = requiredText(started, "job_id", "id");
+        String jobId = requiredText(started, "id", "job_id");
 
-        long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
+        long deadline = System.nanoTime() + PARSE_TIMEOUT.toNanos();
         while (System.nanoTime() < deadline) {
-            JsonNode job = restClient.get()
+            JsonNode response = restClient.get()
                     .uri("/api/v2/parse/{jobId}?expand=markdown", jobId)
                     .header("Authorization", "Bearer " + apiKey)
                     .retrieve()
                     .body(JsonNode.class);
-            String status = job == null ? "" : job.path("status").asText("");
-            if ("COMPLETED".equalsIgnoreCase(status) || "SUCCESS".equalsIgnoreCase(status)) {
-                String markdown = firstText(job, "markdown", "result.markdown", "result.text");
+
+            // The Parse GET response nests job status under "job.status".
+            String status = response == null ? "" : response.path("job").path("status").asText("");
+            if ("COMPLETED".equalsIgnoreCase(status)) {
+                String markdown = extractMarkdown(response);
                 if (!markdown.isBlank()) {
                     return markdown;
                 }
-                throw new IllegalStateException("LlamaParse 已完成，但响应中没有 Markdown 内容");
+                throw new IllegalStateException("LlamaParse 已完成，但响应中没有 Markdown 页面内容");
             }
-            if ("FAILED".equalsIgnoreCase(status) || "ERROR".equalsIgnoreCase(status)) {
-                throw new IllegalStateException("LlamaParse 文档解析失败: " + job.path("error").asText("unknown error"));
+            if ("FAILED".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status)) {
+                String reason = response.path("job").path("error_message").asText("unknown error");
+                throw new IllegalStateException("LlamaParse 文档解析失败: " + reason);
             }
-            try {
-                Thread.sleep(2_000);
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("等待 LlamaParse 结果时线程被中断", exception);
+            sleepBeforePolling();
+        }
+        throw new IllegalStateException("LlamaParse 解析超过 90 秒，请稍后重新提交");
+    }
+
+    private String extractMarkdown(JsonNode response) {
+        JsonNode markdown = response.path("markdown");
+        if (markdown.isTextual()) {
+            return markdown.asText();
+        }
+        JsonNode pages = markdown.path("pages");
+        if (!pages.isArray()) {
+            return "";
+        }
+        StringBuilder result = new StringBuilder();
+        for (JsonNode page : pages) {
+            if (page.has("success") && !page.path("success").asBoolean()) {
+                continue;
+            }
+            String pageMarkdown = page.path("markdown").asText("");
+            if (!pageMarkdown.isBlank()) {
+                if (!result.isEmpty()) {
+                    result.append("\n\n");
+                }
+                result.append(pageMarkdown);
             }
         }
-        throw new IllegalStateException("LlamaParse 解析超时，请稍后在文档管理中重新提交");
+        return result.toString();
+    }
+
+    private void sleepBeforePolling() {
+        try {
+            Thread.sleep(2_000);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("等待 LlamaParse 结果时线程被中断", exception);
+        }
     }
 
     private String requiredText(JsonNode node, String primary, String fallback) {
