@@ -103,8 +103,8 @@ public class AgentTaskExecutionService {
 
     private void applyIdempotentEffect(AgentTask task) {
         String idempotencyKey = task.id() + ":demo-effect:v" + task.version();
-        mapper.insertEffect(task.id(), idempotencyKey, "DEMO_RECORD",
-                "{"taskId":"" + task.id() + "","description":"" + sanitize(task.description()) + ""}");
+        String effectPayload = "taskId=" + task.id() + ";description=" + sanitize(task.description());
+        mapper.insertEffect(task.id(), idempotencyKey, "DEMO_RECORD", effectPayload);
     }
 
     private boolean hasCompletedCompensation(String taskId) {
@@ -148,7 +148,6 @@ public class AgentTaskExecutionService {
     }
 
     private String sanitize(String value) {
-        return value.replace("\\", "\\\\").replace(""", "\\"")
-                .replace("\n", " ").replace("\r", " ");
+        return value.replace("\n", " ").replace("\r", " ").replace(";", ",");
     }
 }
