@@ -1,12 +1,10 @@
 package com.example.agentlearning.agent;
 
-import com.example.agentlearning.model.KnowledgeChunk;
 import com.example.agentlearning.service.KnowledgeService;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 
 /**
  * Explicitly allow-listed tools exposed to the model.
@@ -46,13 +44,10 @@ public class AgentTools {
     @Tool(description = "Search the enterprise engineering knowledge base for relevant text passages.")
     public String searchEngineeringKnowledge(
             @ToolParam(description = "Keywords or a short phrase to search") String query) {
-        List<KnowledgeChunk> matches = knowledgeService.search("engineering-notes", query);
+        List<String> matches = knowledgeService.searchRelevant("engineering-notes", query);
         if (matches.isEmpty()) {
             return "No matching knowledge passages were found. Explain that the uploaded knowledge base has no matching content; do not invent citations.";
         }
-        return matches.stream().limit(5)
-                .map(chunk -> "[document=" + chunk.documentId() + ", chunk=" + chunk.chunkIndex() + "] " + chunk.content())
-                .reduce((left, right) -> left + "\n\n" + right)
-                .orElse("No matching knowledge passages were found.");
+        return String.join("\n\n", matches);
     }
 }
