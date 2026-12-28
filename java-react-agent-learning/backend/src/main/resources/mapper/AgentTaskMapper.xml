@@ -97,4 +97,26 @@
     <update id="markEffectCompensated">
         UPDATE agent_task_effect SET status = 'COMPENSATED' WHERE id = #{effectId}
     </update>
+
+    <resultMap id="TaskEffectMap" type="com.example.agentlearning.model.AgentTaskEffect">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="task_id" javaType="java.lang.String"/>
+            <arg column="idempotency_key" javaType="java.lang.String"/>
+            <arg column="effect_type" javaType="java.lang.String"/>
+            <arg column="effect_payload" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <select id="findEffects" resultMap="TaskEffectMap">
+        SELECT id, task_id, idempotency_key, effect_type, effect_payload, status, created_at
+        FROM agent_task_effect WHERE task_id = #{taskId} ORDER BY id
+    </select>
+    <select id="hasCompletedCompensation" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1 FROM agent_task_compensation
+            WHERE task_id = #{taskId} AND status = 'COMPLETED'
+        )
+    </select>
 </mapper>
