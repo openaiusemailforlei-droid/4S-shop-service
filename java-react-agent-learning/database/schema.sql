@@ -94,3 +94,13 @@ CREATE TABLE IF NOT EXISTS knowledge_chunk (
     CONSTRAINT uq_knowledge_chunk_document_index UNIQUE (document_id, chunk_index)
 );
 CREATE INDEX IF NOT EXISTS idx_knowledge_chunk_base ON knowledge_chunk(knowledge_base_id);
+
+
+-- Long-term conversation memory is a compact, versioned summary of older messages.
+CREATE TABLE IF NOT EXISTS agent_conversation_summary (
+    conversation_id VARCHAR(36) PRIMARY KEY REFERENCES agent_conversation(id) ON DELETE CASCADE,
+    summary_text TEXT NOT NULL,
+    summarized_through_message_id BIGINT NOT NULL DEFAULT 0,
+    version BIGINT NOT NULL DEFAULT 1,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
