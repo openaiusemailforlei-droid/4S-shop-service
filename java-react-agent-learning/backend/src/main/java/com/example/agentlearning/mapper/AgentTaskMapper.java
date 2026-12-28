@@ -1,6 +1,8 @@
 package com.example.agentlearning.mapper;
 
 import com.example.agentlearning.model.AgentTask;
+import com.example.agentlearning.model.AgentTaskCheckpoint;
+import com.example.agentlearning.model.AgentTaskEffect;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
@@ -15,4 +17,25 @@ public interface AgentTaskMapper {
                    @Param("failureReason") String failureReason);
     void insertApproval(@Param("taskId") String taskId, @Param("decision") String decision,
                         @Param("comment") String comment, @Param("decidedBy") String decidedBy);
+
+    List<AgentTaskCheckpoint> findCheckpoints(@Param("taskId") String taskId);
+
+    void saveCheckpoint(@Param("taskId") String taskId, @Param("stepCode") String stepCode,
+                        @Param("stepOrder") int stepOrder, @Param("status") String status,
+                        @Param("output") String output);
+
+    int updateCurrentStep(@Param("taskId") String taskId, @Param("expectedStatus") String expectedStatus,
+                          @Param("stepCode") String stepCode);
+
+    void insertEffect(@Param("taskId") String taskId, @Param("idempotencyKey") String idempotencyKey,
+                      @Param("effectType") String effectType, @Param("effectPayload") String effectPayload);
+
+    AgentTaskEffect findEffectByKey(@Param("idempotencyKey") String idempotencyKey);
+
+    void insertCompensation(@Param("taskId") String taskId, @Param("effectId") Long effectId,
+                            @Param("action") String action);
+
+    void completeCompensation(@Param("effectId") Long effectId);
+
+    void markEffectCompensated(@Param("effectId") Long effectId);
 }
