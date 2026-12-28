@@ -7,6 +7,8 @@ import io.github.resilience4j.retry.RetryConfig;
 import jakarta.annotation.PreDestroy;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.StaticToolCallbackProvider;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -21,6 +23,9 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.function.Consumer;
 
 /**
@@ -40,11 +45,12 @@ public class ModelCallExecutor {
     private final CircuitBreaker circuitBreaker;
 
     public ModelCallExecutor(ObjectProvider<ChatClient.Builder> builderProvider, AgentTools tools,
-                             ObjectProvider<ToolCallbackProvider> mcpProvider) {
+                             ObjectProvider<ToolCallbackProvider> mcpProvider,
+                             @org.springframework.beans.factory.annotation.Value("${agent.tools.mcp-allowlist:}") String mcpAllowlist) {
         ChatClient.Builder builder = builderProvider.getIfAvailable();
         this.chatClient = builder == null ? null : builder.build();
         this.tools = tools;
-        this.mcpToolCallbackProvider = mcpProvider.getIfAvailable();
+        this.mcpToolCallbackProvider = filterMcpTools(mcpProvider.getIfAvailable(), mcpAllowlist);
         this.executor = new ThreadPoolExecutor(
                 4, 4, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(16),
@@ -70,6 +76,24 @@ public class ModelCallExecutor {
                 .waitDurationInOpenState(Duration.ofSeconds(30))
                 .build();
         this.circuitBreaker = CircuitBreaker.of("agent-model", circuitConfig);
+    }
+
+    /**
+     * MCP tools are not exposed to the model by default. Administrators must explicitly
+     * allow each fully qualified tool name in configuration.
+     */
+    static ToolCallbackProvider filterMcpTools(ToolCallbackProvider provider, String configuredNames) {
+        if (provider == null || configuredNames == null || configuredNames.isBlank()) {
+            return null;
+        }
+        Set<String> allowedNames = Arrays.stream(configuredNames.split(","))
+                .map(String::trim)
+                .filter(name -> !name.isBlank())
+                .collect(Collectors.toUnmodifiableSet());
+        ToolCallback[] allowedCallbacks = Arrays.stream(provider.getToolCallbacks())
+                .filter(callback -> allowedNames.contains(callback.getToolDefinition().name()))
+                .toArray(ToolCallback[]::new);
+        return allowedCallbacks.length == 0 ? null : new StaticToolCallbackProvider(allowedCallbacks);
     }
 
     public boolean isAvailable() {
