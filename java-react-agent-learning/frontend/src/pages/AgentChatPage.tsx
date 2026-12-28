@@ -1,20 +1,33 @@
-import { useState } from 'react';
-import { Alert, Button, Card, Input, List, Space, Spin, Tag, Typography } from 'antd';
+import { useEffect, useState } from 'react';
+import { Alert, Avatar, Button, Card, Input, List, Space, Spin, Tag, Typography } from 'antd';
 import { SendOutlined, UserOutlined, RobotOutlined } from '@ant-design/icons';
 import axios from 'axios';
 
 const { Title, Paragraph, Text } = Typography;
-
 interface ChatMessage { role: 'user' | 'assistant'; content: string; }
-interface ChatResponse { conversationId: string; answer: string; }
+interface ChatResponse { conversationId: string; answer: string; executionTrace: string[]; }
+interface StoredMessage { role: string; content: string; }
 
-/** Chat page connected to the Java chat API and PostgreSQL-backed conversation history. */
+/** Chat page connected to the LangGraph4j runtime and PostgreSQL-backed conversation history. */
 export function AgentChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string>();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [executionTrace, setExecutionTrace] = useState<string[]>([]);
+
+  // Restore the last conversation pointer; the full history remains in PostgreSQL.
+  useEffect(() => {
+    const savedId = window.localStorage.getItem('agent-learning-conversation-id');
+    if (!savedId) return;
+    setConversationId(savedId);
+    axios.get<StoredMessage[]>(`/api/agent/conversations/${encodeURIComponent(savedId)}/messages`)
+      .then((response) => setMessages(response.data
+        .filter((item) => item.role === 'user' || item.role === 'assistant')
+        .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content }))))
+      .catch(() => window.localStorage.removeItem('agent-learning-conversation-id'));
+  }, []);
 
   async function sendMessage() {
     const message = input.trim();
@@ -23,10 +36,16 @@ export function AgentChatPage() {
     setInput('');
     setLoading(true);
     setError(undefined);
+    setExecutionTrace([]);
     try {
       const response = await axios.post<ChatResponse>('/api/agent/chat', { conversationId, message });
       setConversationId(response.data.conversationId);
-      setMessages((current) => [...current, { role: 'assistant', content: response.data.answer }]);
+      window.localStorage.setItem('agent-learning-conversation-id', response.data.conversationId);
+      setExecutionTrace(response.data.executionTrace ?? []);
+      const history = await axios.get<StoredMessage[]>(`/api/agent/conversations/${encodeURIComponent(response.data.conversationId)}/messages`);
+      setMessages(history.data
+        .filter((item) => item.role === 'user' || item.role === 'assistant')
+        .map((item) => ({ role: item.role as ChatMessage['role'], content: item.content })));
     } catch (requestError) {
       const detail = axios.isAxiosError(requestError)
         ? (requestError.response?.data?.detail as string | undefined)
@@ -39,19 +58,20 @@ export function AgentChatPage() {
 
   return (
     <main className="lesson-page chat-page">
-      <div className="lesson-hero"><Tag color="cyan">LIVE API</Tag><Title level={2}>Agent 对话工作台</Title><Paragraph>对话通过 Spring AI 调用配置的模型，消息历史保存在 PostgreSQL。模型调用和工具执行由后端管理。</Paragraph></div>
+      <div className="lesson-hero"><Tag color="cyan">LANGGRAPH4J · SPRING AI</Tag><Title level={2}>Agent 对话工作台</Title><Paragraph>用户消息进入 LangGraph4j StateGraph，经过输入校验、上下文准备、模型与工具执行节点后返回。会话历史保存在 PostgreSQL。</Paragraph></div>
       <Card className="lesson-card chat-card">
         <div className="chat-messages">
           {messages.length === 0 && <div className="chat-empty"><RobotOutlined /><Title level={4}>开始一次 Agent 对话</Title><Text type="secondary">试着问：企业级 Agent Runtime 需要处理哪些异常？</Text></div>}
-          <List split={false} dataSource={messages} renderItem={(item) => (
-            <List.Item className={item.role === 'user' ? 'chat-user' : 'chat-assistant'}>
+          <List split={false} dataSource={messages} renderItem={(item, index) => (
+            <List.Item key={index} className={item.role === 'user' ? 'chat-user' : 'chat-assistant'}>
               <div className="chat-avatar">{item.role === 'user' ? <UserOutlined /> : <RobotOutlined />}</div>
-              <div className="chat-bubble"><Text strong>{item.role === 'user' ? '你' : 'Agent'}</Text><Paragraph className="multiline-text">{item.content}</Paragraph></div>
+              <div className="chat-bubble"><Text strong>{item.role === 'user' ? '你' : 'Agent 导师'}</Text><Paragraph className="multiline-text">{item.content}</Paragraph></div>
             </List.Item>
           )} />
-          {loading && <div className="chat-loading"><Spin size="small" /> <Text type="secondary">Agent 正在处理...</Text></div>}
+          {loading && <div className="chat-loading"><Spin size="small" /> <Text type="secondary">Agent 正在执行 Graph...</Text></div>}
         </div>
         {error && <Alert type="error" showIcon message={error} />}
+        {executionTrace.length > 0 && <Alert type="info" showIcon message="本次 LangGraph4j 执行轨迹" description={executionTrace.join(' → ')} />}
         <Space.Compact className="chat-input" style={{ width: '100%' }}>
           <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={(event) => { if (!event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="输入你的问题，Enter 发送，Shift+Enter 换行" />
           <Button type="primary" icon={<SendOutlined />} loading={loading} onClick={() => void sendMessage()}>发送</Button>
