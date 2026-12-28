@@ -1,6 +1,6 @@
 import { Layout, Menu, Typography } from 'antd';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { BookOutlined, DashboardOutlined, ExperimentOutlined, MessageOutlined, NodeIndexOutlined, SettingOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { ApiOutlined, BookOutlined, DashboardOutlined, ExperimentOutlined, MessageOutlined, NodeIndexOutlined, SettingOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { DashboardPage } from './pages/DashboardPage';
 import { LessonPage } from './pages/LessonPage';
 import { AgentLabPage } from './pages/AgentLabPage';
@@ -9,6 +9,7 @@ import { TaskManagementPage } from './pages/TaskManagementPage';
 import { KnowledgeBasePage } from './pages/KnowledgeBasePage';
 import { MonitoringPage } from './pages/MonitoringPage';
 import { EvaluationPage } from './pages/EvaluationPage';
+import { ToolManagementPage } from './pages/ToolManagementPage';
 
 const { Header, Sider, Content } = Layout;
 
@@ -21,13 +22,14 @@ function AppShell() {
     : location.pathname.startsWith('/tasks') ? 'tasks'
     : location.pathname.startsWith('/knowledge') ? 'knowledge'
     : location.pathname.startsWith('/monitoring') ? 'monitoring'
-    : location.pathname.startsWith('/evaluation') ? 'evaluation' : 'roadmap';
+    : location.pathname.startsWith('/evaluation') ? 'evaluation'
+    : location.pathname.startsWith('/tools') ? 'tools' : 'roadmap';
   return (
     <Layout className="app-layout">
       <Sider breakpoint="lg" collapsedWidth="0" className="app-sider">
         <div className="brand"><div className="brand-mark">A</div><span>Agent 工程学院</span></div>
         <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} onClick={({ key }) => {
-          const destinations: Record<string, string> = { roadmap: '/', agent: '/agent', chat: '/agent/chat', tasks: '/tasks', knowledge: '/knowledge', monitoring: '/monitoring', evaluation: '/evaluation' };
+          const destinations: Record<string, string> = { roadmap: '/', agent: '/agent', chat: '/agent/chat', tasks: '/tasks', knowledge: '/knowledge', monitoring: '/monitoring', evaluation: '/evaluation', tools: '/tools' };
           if (destinations[key]) navigate(destinations[key]);
         }} items={[
           { key: 'roadmap', icon: <DashboardOutlined />, label: '学习总览' },
@@ -37,6 +39,7 @@ function AppShell() {
           { key: 'knowledge', icon: <BookOutlined />, label: '知识库与 RAG' },
           { key: 'monitoring', icon: <SettingOutlined />, label: '运行监控' },
           { key: 'evaluation', icon: <ExperimentOutlined />, label: 'RAG 评估' },
+          { key: 'tools', icon: <ApiOutlined />, label: 'Tools / MCP' },
           { key: 'settings', icon: <SettingOutlined />, label: '系统配置', disabled: true },
         ]} />
         <div className="sider-note">逐步构建 · 逐步理解<br />Learn by Building</div>
@@ -52,6 +55,7 @@ function AppShell() {
           <Route path="/knowledge" element={<KnowledgeBasePage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/evaluation" element={<EvaluationPage />} />
+          <Route path="/tools" element={<ToolManagementPage />} />
         </Routes></Content>
       </Layout>
     </Layout>
