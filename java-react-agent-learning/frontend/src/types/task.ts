@@ -9,3 +9,13 @@ export interface AgentTask {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export interface AgentTaskCheckpoint {
+  id: number;
+  taskId: string;
+  stepCode: string;
+  stepOrder: number;
+  status: 'STARTED' | 'COMPLETED' | 'FAILED';
+  output?: string;
+  updatedAt?: string;
+}
