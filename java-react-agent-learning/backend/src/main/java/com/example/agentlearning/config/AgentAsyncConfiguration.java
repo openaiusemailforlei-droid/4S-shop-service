@@ -3,6 +3,7 @@ package com.example.agentlearning.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
@@ -10,6 +11,7 @@ import java.util.concurrent.Executor;
 /** Bounded worker pool for long-running Agent tasks. */
 @Configuration
 @EnableAsync
+@EnableScheduling
 public class AgentAsyncConfiguration {
 
     @Bean(name = "agentTaskExecutor")
