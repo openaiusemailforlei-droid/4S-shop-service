@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Form, Input, List, Modal, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { CheckOutlined, PauseOutlined, PlayCircleOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons';
-import { createTask, getTasks, taskAction, getTaskCheckpoints, getTaskSagaEffects, getTaskCompensations } from '../api/taskApi';
+import { createTask, getTasks, taskAction, getTaskCheckpoints, getTaskSagaEffects, getTaskCompensations, compensateTaskEffect } from '../api/taskApi';
 import type { AgentTask, AgentTaskCheckpoint, AgentTaskEffect, AgentTaskCompensation } from '../types/task';
 
 const { Title, Paragraph, Text } = Typography;
@@ -82,6 +82,20 @@ export function TaskManagementPage() {
     } catch { setError('执行轨迹读取失败'); }
   }
 
+  async function runCompensation(effectId: number) {
+    if (!selectedTask) return;
+    try {
+      await compensateTaskEffect(selectedTask.id, effectId);
+      const [effectRows, compensationRows] = await Promise.all([
+        getTaskSagaEffects(selectedTask.id), getTaskCompensations(selectedTask.id),
+      ]);
+      setEffects(effectRows);
+      setCompensations(compensationRows);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Saga 补偿失败');
+    }
+  }
+
   const columns: ColumnsType<AgentTask> = [
     { title: '任务', dataIndex: 'title', key: 'title', render: (_: string, task) => <><Text strong>{task.title}</Text><br /><Text type="secondary">{task.description}</Text></> },
     { title: '状态', dataIndex: 'status', key: 'status', render: (status: string) => <Tag color={statusColor[status] ?? 'default'}>{status}</Tag> },
@@ -116,7 +130,7 @@ export function TaskManagementPage() {
       </Modal>
       <Modal title={`任务执行轨迹：${selectedTask?.title ?? ''}`} open={checkpointOpen} onCancel={() => setCheckpointOpen(false)} footer={null} width={760}>
         <List size="small" dataSource={checkpoints} locale={{ emptyText: 'Worker 尚未保存 Checkpoint' }} renderItem={(item) => <List.Item><div><Text strong>{item.stepOrder + 1}. {item.stepCode}</Text> <Tag color={item.status === 'COMPLETED' ? 'success' : item.status === 'FAILED' ? 'error' : 'processing'}>{item.status}</Tag><Paragraph className="multiline-text">{item.output || '无输出快照'}</Paragraph></div></List.Item>} />
-        <Card size="small" title="Saga 副作用"><List size="small" dataSource={effects} locale={{ emptyText: '没有登记可补偿的副作用' }} renderItem={(effect) => <List.Item><div><Text strong>{effect.effectType}</Text> <Tag color={effect.status === 'COMPENSATED' ? 'success' : 'processing'}>{effect.status}</Tag><Paragraph className="multiline-text">{effect.effectPayload}</Paragraph><Text type="secondary">Idempotency Key: {effect.idempotencyKey}</Text></div></List.Item>} /></Card>
+        <Card size="small" title="Saga 副作用"><List size="small" dataSource={effects} locale={{ emptyText: '没有登记可补偿的副作用' }} renderItem={(effect) => <List.Item actions={effect.status === 'APPLIED' ? [<Button size="small" danger onClick={() => void runCompensation(effect.id)}>执行补偿</Button>] : []}><div><Text strong>{effect.effectType}</Text> <Tag color={effect.status === 'COMPENSATED' ? 'success' : 'processing'}>{effect.status}</Tag><Paragraph className="multiline-text">{effect.effectPayload}</Paragraph><Text type="secondary">Idempotency Key: {effect.idempotencyKey}</Text></div></List.Item>} /></Card>
         <Card size="small" title="补偿记录"><List size="small" dataSource={compensations} locale={{ emptyText: '尚无补偿记录' }} renderItem={(item) => <List.Item><div><Text strong>{item.compensationAction}</Text> <Tag color={item.status === 'COMPLETED' ? 'success' : 'warning'}>{item.status}</Tag><Paragraph>{item.errorMessage || '补偿完成'}</Paragraph></div></List.Item>} /></Card>
         <Text type="secondary">Checkpoint 由后台 Worker 写入，前端只读，避免客户端伪造已完成步骤。</Text>
       </Modal>
