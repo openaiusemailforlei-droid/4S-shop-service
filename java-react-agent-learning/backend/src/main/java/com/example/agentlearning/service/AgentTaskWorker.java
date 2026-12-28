@@ -43,7 +43,10 @@ public class AgentTaskWorker {
         try {
             processOneStep(claim.task());
         } catch (RuntimeException exception) {
-            failTask(claim.task(), "worker_error", exception.getMessage());
+            AgentTask latest = taskMapper.findById(claim.task().id());
+            if (latest != null) {
+                failTask(latest, latest.currentStep(), exception.getMessage());
+            }
         } finally {
             taskMapper.releaseWorkerClaim(claim.task().id(), claim.claimToken());
         }
@@ -76,6 +79,9 @@ public class AgentTaskWorker {
         int stepOrder = STEPS.indexOf(nextStep);
         boolean failedBefore = checkpoints.stream()
                 .anyMatch(item -> nextStep.equals(item.stepCode()) && "FAILED".equals(item.status()));
+        if (taskMapper.updateCurrentStep(task.id(), "RUNNING", nextStep) != 1) {
+            return;
+        }
         taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "STARTED", "Worker started " + nextStep);
 
         String output;
@@ -88,7 +94,6 @@ public class AgentTaskWorker {
         }
 
         taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "COMPLETED", output);
-        taskMapper.updateCurrentStep(task.id(), "RUNNING", nextStep);
         LOGGER.info("Task {} completed checkpoint {}", task.id(), nextStep);
     }
 
