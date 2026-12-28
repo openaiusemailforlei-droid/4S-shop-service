@@ -12,8 +12,6 @@ public interface AgentTaskMapper {
     void insert(@Param("task") AgentTask task);
     List<AgentTask> findAll();
     AgentTask findById(@Param("id") String id);
-
-    int findAttemptNo(@Param("id") String id);
     int transition(@Param("id") String id, @Param("expectedStatus") String expectedStatus,
                    @Param("newStatus") String newStatus, @Param("step") String step,
                    @Param("failureReason") String failureReason);
