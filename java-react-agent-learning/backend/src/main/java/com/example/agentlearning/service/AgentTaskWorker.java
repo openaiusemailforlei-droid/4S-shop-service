@@ -6,7 +6,6 @@ import com.example.agentlearning.model.AgentTaskCheckpoint;
 import com.example.agentlearning.model.AgentTaskEffect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -30,8 +29,7 @@ public class AgentTaskWorker {
     private final TransactionTemplate transactionTemplate;
 
     public AgentTaskWorker(AgentTaskMapper taskMapper, AgentTaskSagaService sagaService,
-                           PlatformTransactionManager transactionManager,
-                           @Value("${agent.task-worker.poll-interval-ms:2000}") long pollIntervalMillis) {
+                           PlatformTransactionManager transactionManager) {
         this.taskMapper = taskMapper;
         this.sagaService = sagaService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
