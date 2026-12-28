@@ -1,25 +1,33 @@
 import { Layout, Menu, Typography } from 'antd';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { BookOutlined, DashboardOutlined, MessageOutlined, NodeIndexOutlined, SettingOutlined } from '@ant-design/icons';
+import { BookOutlined, DashboardOutlined, MessageOutlined, NodeIndexOutlined, SettingOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { DashboardPage } from './pages/DashboardPage';
 import { LessonPage } from './pages/LessonPage';
 import { AgentLabPage } from './pages/AgentLabPage';
+import { AgentChatPage } from './pages/AgentChatPage';
+import { TaskManagementPage } from './pages/TaskManagementPage';
 
 const { Header, Sider, Content } = Layout;
 
-/** Application shell. Additional pages will be introduced alongside each backend stage. */
+/** Application shell for the progressively implemented learning platform. */
 function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
-  const selectedKey = location.pathname.startsWith('/agent') ? 'agent' : 'roadmap';
+  const selectedKey = location.pathname.startsWith('/agent/chat') ? 'chat'
+    : location.pathname.startsWith('/agent') ? 'agent'
+    : location.pathname.startsWith('/tasks') ? 'tasks' : 'roadmap';
   return (
     <Layout className="app-layout">
       <Sider breakpoint="lg" collapsedWidth="0" className="app-sider">
         <div className="brand"><div className="brand-mark">A</div><span>Agent 工程学院</span></div>
-        <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} onClick={({ key }) => navigate(key === 'agent' ? '/agent' : '/')} items={[
+        <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} onClick={({ key }) => {
+          const destinations: Record<string, string> = { roadmap: '/', agent: '/agent', chat: '/agent/chat', tasks: '/tasks' };
+          if (destinations[key]) navigate(destinations[key]);
+        }} items={[
           { key: 'roadmap', icon: <DashboardOutlined />, label: '学习总览' },
-          { key: 'agent', icon: <MessageOutlined />, label: 'Agent Runtime 实验室' },
-          { key: 'workflow', icon: <NodeIndexOutlined />, label: 'Workflow 可视化', disabled: true },
+          { key: 'chat', icon: <MessageOutlined />, label: 'Agent 对话' },
+          { key: 'agent', icon: <NodeIndexOutlined />, label: 'LangGraph4j 实验室' },
+          { key: 'tasks', icon: <UnorderedListOutlined />, label: '长任务与审批' },
           { key: 'knowledge', icon: <BookOutlined />, label: '知识库与 RAG', disabled: true },
           { key: 'settings', icon: <SettingOutlined />, label: '系统配置', disabled: true },
         ]} />
@@ -27,7 +35,13 @@ function AppShell() {
       </Sider>
       <Layout>
         <Header className="app-header"><Typography.Text>企业级 AI Agent 实战学习平台</Typography.Text><Typography.Text type="secondary">Java 21 / Spring Boot / React</Typography.Text></Header>
-        <Content className="app-content"><Routes><Route path="/" element={<DashboardPage />} /><Route path="/lesson/:moduleCode" element={<LessonPage />} /><Route path="/agent" element={<AgentLabPage />} /></Routes></Content>
+        <Content className="app-content"><Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/lesson/:moduleCode" element={<LessonPage />} />
+          <Route path="/agent" element={<AgentLabPage />} />
+          <Route path="/agent/chat" element={<AgentChatPage />} />
+          <Route path="/tasks" element={<TaskManagementPage />} />
+        </Routes></Content>
       </Layout>
     </Layout>
   );
