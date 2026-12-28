@@ -49,7 +49,8 @@ public class AgentTaskService {
     public AgentTask transition(String id, String action, String comment, String actor) {
         AgentTask task = requireTask(id);
         String target = switch (action) {
-            case "start", "resume", "retry", "approve" -> "RUNNING";
+            case "start", "resume", "approve" -> "RUNNING";
+            case "retry" -> "PENDING";
             case "pause" -> "PAUSED";
             case "request-approval" -> "WAITING_APPROVAL";
             case "complete" -> "SUCCEEDED";
