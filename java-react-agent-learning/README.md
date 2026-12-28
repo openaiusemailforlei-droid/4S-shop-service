@@ -188,6 +188,7 @@ npm run dev
 | POST | `/api/agent/chat` | LangGraph4j Agent 普通对话 |
 | POST | `/api/agent/chat/stream` | LangGraph4j Agent SSE 流式对话 |
 | GET | `/api/agent/conversations/{id}/messages` | 读取会话消息 |
+| GET | `/api/agent/conversations/{id}/summary-history` | 持久化摘要版本历史 |
 | POST | `/api/agent/graph-demo` | 确定性 Graph 教学演示 |
 | GET | `/api/tasks` | 任务列表 |
 | POST | `/api/tasks` | 创建任务 |
