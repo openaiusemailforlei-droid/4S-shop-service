@@ -149,7 +149,7 @@ npm run dev
 | POST | `/api/knowledge/{baseId}/documents` | 上传文档 |
 | GET | `/api/knowledge/{baseId}/documents` | 文档列表 |
 | GET | `/api/knowledge/{baseId}/search?q=...` | 关键词检索 |
-| DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |
+| DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |\n| GET | `/api/tasks/{id}/checkpoints` | 查看任务执行 Checkpoint |\n| POST | `/api/tasks/{id}/checkpoints` | 手动保存学习用 Checkpoint |\n| POST | `/api/tasks/{id}/saga/inventory-reservations` | 执行幂等库存预留示例 |\n| POST | `/api/tasks/{id}/saga/effects/{effectId}/compensate` | 执行 Saga 补偿 |
 | POST | `/api/evaluation/retrieval/{baseId}` | 检索覆盖率基线评估 |
 | GET | `/api/runtime/overview` | Runtime 运行概览 |
 
@@ -166,10 +166,10 @@ npm run dev
 ## 尚待继续建设的生产级能力
 
 1. 真正的 SSE Token 流式响应、取消和工具事件流。
-2. 长期记忆抽取、会话摘要、相关记忆检索与摘要版本管理。
+2. 长期记忆的语义检索、摘要版本比较、摘要质量评估和人工纠正。
 3. 完整 Hybrid Search、RRF、Reranker、引用定位和离线 RAG Golden Dataset。
 4. MCP 工具目录管理 UI、Schema 展示、按用户 / 租户授权和审计。
-5. 长任务 Worker、持久化 Checkpoint、进程重启恢复、Saga 补偿和失败恢复演练。
+5. 完整的 LangGraph4j 持久化 Checkpoint、跨服务 Saga 补偿、人工介入超时策略和故障注入测试。
 6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
 7. OpenTelemetry Tracing、Token / 成本统计、质量评估和生产告警。
 8. 更完整的集成测试、端到端测试和容器化全栈部署。
