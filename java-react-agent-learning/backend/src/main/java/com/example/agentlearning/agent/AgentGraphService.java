@@ -13,8 +13,8 @@ import static org.bsc.langgraph4j.StateGraph.START;
 import static org.bsc.langgraph4j.action.AsyncNodeAction.node_async;
 
 /**
- * A small, deterministic graph used to teach LangGraph4j's state and node model.
- * This is deliberately a graph-engine demonstration, not a fake LLM response.
+ * Deterministic graph for learning LangGraph4j State, Node, Edge and execution trace.
+ * This is separate from the model-backed execution graph used by the chat API.
  */
 @Service
 public class AgentGraphService {
@@ -34,22 +34,24 @@ public class AgentGraphService {
         AgentRuntimeState finalState = graph.invoke(Map.of(AgentRuntimeState.USER_MESSAGE, userMessage))
                 .orElseThrow(() -> new IllegalStateException("Graph execution returned no final state"));
 
-        List<String> trace = finalState.value(AgentRuntimeState.EXECUTION_TRACE).orElse(List.of());
-        String result = finalState.value(AgentRuntimeState.RESULT).orElse("");
+        Object rawTrace = finalState.value(AgentRuntimeState.EXECUTION_TRACE).orElse(List.of());
+        List<String> trace = rawTrace instanceof List<?> values
+                ? values.stream().map(String::valueOf).toList() : List.of();
+        String result = String.valueOf(finalState.value(AgentRuntimeState.RESULT).orElse(""));
         return new GraphDemoResult(result, trace);
     }
 
     private CompiledGraph<AgentRuntimeState> buildGraph() throws GraphStateException {
         return new StateGraph<>(AgentRuntimeState.SCHEMA, AgentRuntimeState::new)
                 .addNode("validate_input", node_async(state -> {
-                    String message = state.value(AgentRuntimeState.USER_MESSAGE).orElse("");
+                    String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
                     if (message.isBlank()) {
                         throw new IllegalArgumentException("Message must not be blank");
                     }
                     return Map.of(AgentRuntimeState.EXECUTION_TRACE, "validate_input: input accepted");
                 }))
                 .addNode("process_request", node_async(state -> {
-                    String message = state.value(AgentRuntimeState.USER_MESSAGE).orElse("");
+                    String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
                     return Map.of(
                             AgentRuntimeState.RESULT, "Graph received your request: " + message,
                             AgentRuntimeState.EXECUTION_TRACE, "process_request: state updated"
@@ -65,7 +67,6 @@ public class AgentGraphService {
                 .compile();
     }
 
-    /** API response for the graph demonstration. */
     public record GraphDemoResult(String result, List<String> executionTrace) {
     }
 }
