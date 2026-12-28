@@ -49,6 +49,11 @@ public class AgentRuntimeController {
         result.put("activeModelCalls", modelExecutor.activeCount());
         result.put("queuedModelCalls", modelExecutor.queueSize());
         result.put("modelWorkerCapacity", modelExecutor.workerCapacity());
+        ModelCallExecutor.UsageSummary usage = modelExecutor.usageSummary();
+        result.put("inputTokens", usage.inputTokens());
+        result.put("outputTokens", usage.outputTokens());
+        result.put("estimatedCostUsd", usage.estimatedCostUsd());
+        result.put("costRatesConfigured", usage.costRatesConfigured());
         result.put("mcpEnabled", mcpEnabled);
         result.put("vectorEnabled", vectorEnabled);
         result.put("llamaParseConfigured", llamaParseClient.isConfigured());
