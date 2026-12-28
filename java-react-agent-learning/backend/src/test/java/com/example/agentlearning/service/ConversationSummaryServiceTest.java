@@ -28,6 +28,9 @@ class ConversationSummaryServiceTest {
     @Mock
     private ModelCallExecutor modelCallExecutor;
 
+    @Mock
+    private ConversationSummaryPersistenceService persistenceService;
+
     @InjectMocks
     private ConversationSummaryService summaryService;
 
@@ -49,7 +52,7 @@ class ConversationSummaryServiceTest {
         verify(modelCallExecutor).generateSummary(argThat(prompt ->
                 prompt.contains("A") && prompt.contains("END-OF-MESSAGE")
                         && !prompt.contains("This later message must be summarized")));
-        verify(summaryMapper).upsert("conversation-1", "Durable summary", 1L);
+        verify(persistenceService).saveNextVersion("conversation-1", "Durable summary", 1L);
     }
 
     @Test
@@ -67,7 +70,7 @@ class ConversationSummaryServiceTest {
 
         assertThat(summary).isEqualTo("Existing summary");
         verify(modelCallExecutor, never()).generateSummary(anyString());
-        verify(summaryMapper, never()).upsert(anyString(), anyString(), anyLong());
+        verify(persistenceService, never()).saveNextVersion(anyString(), anyString(), anyLong());
     }
 
     private AgentMessage message(Long id, String content) {
