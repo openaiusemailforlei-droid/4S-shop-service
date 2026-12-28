@@ -77,7 +77,8 @@
 
 ```bash
 cp .env.example .env
-# 如需启用聊天模型：填写 LLM_API_KEY，并将 SPRING_AI_MODEL_CHAT 改为 openai。\n# 如需启用 OpenAI Embedding：将 SPRING_AI_MODEL_EMBEDDING 改为 openai。
+# 如需启用聊天模型：填写 LLM_API_KEY，并将 SPRING_AI_MODEL_CHAT 改为 openai。
+# 如需启用 OpenAI Embedding：将 SPRING_AI_MODEL_EMBEDDING 改为 openai。
 docker compose --profile app up --build -d
 ```
 
