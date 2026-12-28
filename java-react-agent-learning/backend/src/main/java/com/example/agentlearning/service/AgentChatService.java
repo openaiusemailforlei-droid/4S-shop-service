@@ -13,10 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
-/**
- * Coordinates durable conversation history with the LangGraph4j execution graph.
- * External model calls run outside database transactions.
- */
+/** Coordinates PostgreSQL history, Redis short-term context and LangGraph4j execution. */
 @Service
 public class AgentChatService {
 
@@ -25,20 +22,20 @@ public class AgentChatService {
 
     private final AgentExecutionGraphService executionGraph;
     private final AgentMessageMapper messageMapper;
+    private final ConversationContextCache contextCache;
     private final Semaphore requestLimit;
 
     public AgentChatService(AgentExecutionGraphService executionGraph,
                             AgentMessageMapper messageMapper,
+                            ConversationContextCache contextCache,
                             @Value("${agent.runtime.max-concurrent-requests:4}") int maxConcurrentRequests) {
         this.executionGraph = executionGraph;
         this.messageMapper = messageMapper;
+        this.contextCache = contextCache;
         this.requestLimit = new Semaphore(Math.max(1, maxConcurrentRequests));
     }
 
-    /**
-     * Persists the user input first, runs the graph, then persists the assistant answer.
-     * A model failure does not erase the user's original message.
-     */
+    /** Persists the user turn before the model call so failures never erase the original input. */
     public ChatTurnResult chat(AgentChatRequest request) {
         if (!executionGraph.isAvailable()) {
             throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai、AGENT_MODEL_ENABLED=true。");
@@ -46,19 +43,26 @@ public class AgentChatService {
         if (!requestLimit.tryAcquire()) {
             throw new IllegalStateException("当前 Agent 请求较多，请稍后重试。");
         }
-
         try {
             String conversationId = resolveConversation(request);
+            String cachedContext = contextCache.get(conversationId);
             messageMapper.insertMessage(conversationId, "user", request.message());
-            String context = buildBoundedContext(messageMapper.findMessages(conversationId));
+            String context = cachedContext == null
+                    ? buildBoundedContext(messageMapper.findMessages(conversationId))
+                    : appendBounded(cachedContext, "user: " + request.message());
 
-            AgentExecutionGraphService.GraphExecutionResult graphResult =
-                    executionGraph.execute(request.message(), context);
+            AgentExecutionGraphService.GraphExecutionResult graphResult;
+            try {
+                graphResult = executionGraph.execute(request.message(), context);
+            } catch (RuntimeException exception) {
+                contextCache.put(conversationId, context);
+                throw exception;
+            }
 
-            String answer = graphResult.answer();
-            messageMapper.insertMessage(conversationId, "assistant", answer);
+            messageMapper.insertMessage(conversationId, "assistant", graphResult.answer());
             messageMapper.touchConversation(conversationId);
-            return new ChatTurnResult(conversationId, answer, graphResult.executionTrace());
+            contextCache.put(conversationId, appendBounded(context, "assistant: " + graphResult.answer()));
+            return new ChatTurnResult(conversationId, graphResult.answer(), graphResult.executionTrace());
         } finally {
             requestLimit.release();
         }
@@ -72,30 +76,27 @@ public class AgentChatService {
     }
 
     private String resolveConversation(AgentChatRequest request) {
-        String conversationId = request.conversationId();
-        if (conversationId == null || conversationId.isBlank()) {
-            conversationId = UUID.randomUUID().toString();
-            String title = request.message().length() > 60
-                    ? request.message().substring(0, 60) : request.message();
-            messageMapper.createConversation(conversationId, title, "default");
-        } else if (!messageMapper.conversationExists(conversationId)) {
+        String id = request.conversationId();
+        if (id == null || id.isBlank()) {
+            id = UUID.randomUUID().toString();
+            String title = request.message().length() > 60 ? request.message().substring(0, 60) : request.message();
+            messageMapper.createConversation(id, title, "default");
+        } else if (!messageMapper.conversationExists(id)) {
             throw new IllegalArgumentException("会话不存在或不可访问");
         }
-        return conversationId;
+        return id;
     }
 
-    /** Keeps the newest messages within a fixed character budget to bound prompt growth. */
+    /** Rebuilds a bounded window from PostgreSQL when Redis has no cache entry. */
     private String buildBoundedContext(List<AgentMessage> history) {
         Deque<String> selected = new ArrayDeque<>();
         int remaining = MAX_CONTEXT_CHARACTERS;
         int count = 0;
         for (int index = history.size() - 1; index >= 0 && count < MAX_CONTEXT_MESSAGES; index--) {
-            AgentMessage message = history.get(index);
-            String line = message.role() + ": " + message.content();
+            AgentMessage item = history.get(index);
+            String line = item.role() + ": " + item.content();
             if (line.length() > remaining) {
-                if (selected.isEmpty() && remaining > 0) {
-                    selected.addFirst(line.substring(line.length() - remaining));
-                }
+                if (selected.isEmpty() && remaining > 0) selected.addFirst(line.substring(line.length() - remaining));
                 break;
             }
             selected.addFirst(line);
@@ -105,6 +106,11 @@ public class AgentChatService {
         return String.join("\n", selected);
     }
 
-    public record ChatTurnResult(String conversationId, String answer, List<String> executionTrace) {
+    private String appendBounded(String current, String next) {
+        String combined = current == null || current.isBlank() ? next : current + "\n" + next;
+        return combined.length() <= MAX_CONTEXT_CHARACTERS
+                ? combined : combined.substring(combined.length() - MAX_CONTEXT_CHARACTERS);
     }
+
+    public record ChatTurnResult(String conversationId, String answer, List<String> executionTrace) { }
 }
