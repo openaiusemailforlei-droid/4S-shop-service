@@ -155,6 +155,7 @@ npm run dev
 | DELETE | `/api/knowledge/{baseId}/documents/{id}` | 删除文档 |
 | POST | `/api/evaluation/retrieval/{baseId}` | 检索覆盖率基线评估 |
 | GET | `/api/runtime/overview` | Runtime 运行概览 |
+| GET | `/api/runtime/tools` | 本地 Tool 目录与 MCP 配置状态 |
 
 ## Java 代码规范
 
@@ -171,8 +172,8 @@ npm run dev
 1. 浏览器主动取消 SSE 请求时的跨层取消传播与工具事件细粒度推送。
 2. 长期记忆的语义检索、摘要版本比较、摘要质量评估和人工纠正。
 3. 完整 Hybrid Search、RRF、Reranker、引用定位和离线 RAG Golden Dataset。
-4. MCP 工具目录管理 UI、Schema 展示、按用户 / 租户授权和审计。
-5. 完整的 LangGraph4j 持久化 Checkpoint、跨服务 Saga 补偿、人工介入超时策略和故障注入测试。
+4. MCP Tool Schema 动态管理、按用户 / 租户授权和审计（当前已有只读目录与客户端配置状态）。
+5. 多实例任务 Lease 的故障演练、跨服务 Saga 补偿、人工介入超时策略和故障注入测试。
 6. 完整身份认证、RBAC / ABAC、租户隔离、Prompt Injection 防护与敏感信息过滤。
 7. OpenTelemetry Tracing、Token / 成本统计、质量评估和生产告警。
 8. 更完整的集成测试、端到端测试和容器化全栈部署。
