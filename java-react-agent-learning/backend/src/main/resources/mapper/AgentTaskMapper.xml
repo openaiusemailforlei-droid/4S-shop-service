@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.agentlearning.mapper.AgentTaskMapper">
+    <resultMap id="TaskMap" type="com.example.agentlearning.model.AgentTask">
+        <constructor>
+            <idArg column="id" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="current_step" javaType="java.lang.String"/>
+            <arg column="failure_reason" javaType="java.lang.String"/>
+            <arg column="version" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <insert id="insert">
+        INSERT INTO agent_task(id, title, description, status, current_step)
+        VALUES(#{task.id}, #{task.title}, #{task.description}, #{task.status}, #{task.currentStep})
+    </insert>
+    <select id="findAll" resultMap="TaskMap">
+        SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
+        FROM agent_task ORDER BY updated_at DESC
+    </select>
+    <select id="findById" resultMap="TaskMap">
+        SELECT id, title, description, status, current_step, failure_reason, version, created_at, updated_at
+        FROM agent_task WHERE id = #{id}
+    </select>
+    <update id="transition">
+        UPDATE agent_task
+        SET status = #{newStatus}, current_step = #{step}, failure_reason = #{failureReason},
+            version = version + 1, updated_at = CURRENT_TIMESTAMP
+        WHERE id = #{id} AND status = #{expectedStatus}
+    </update>
+    <insert id="insertApproval">
+        INSERT INTO agent_approval(task_id, decision, comment, decided_by)
+        VALUES(#{taskId}, #{decision}, #{comment}, #{decidedBy})
+    </insert>
+</mapper>
