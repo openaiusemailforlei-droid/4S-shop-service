@@ -65,8 +65,8 @@
 ### 运行监控
 - 展示模型是否可用、熔断状态、活跃请求数、队列长度、MCP / Milvus / LlamaParse 配置状态。
 - Actuator 暴露 health、info、metrics。
-- 目前还没有完整 OpenTelemetry Trace、Token 成本分析和生产告警规则。
-
+- 可选 Micrometer Tracing + OpenTelemetry OTLP 导出；已在 HTTP 请求、模型调用、RAG 检索和后台任务步骤创建 Observation，可通过 Jaeger 查看 Trace。
+- Token 精确用量 / 成本分析和生产告警规则仍待实现。
 ## 本地启动
 
 前置条件：JDK 21、Maven 3.9+、Node.js 22+、Docker Compose。
