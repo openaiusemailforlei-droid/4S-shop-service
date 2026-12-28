@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Form, Input, List, Modal, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { CheckOutlined, PauseOutlined, PlayCircleOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons';
-import { createTask, getTasks, taskAction, getTaskCheckpoints } from '../api/taskApi';
-import type { AgentTask, AgentTaskCheckpoint } from '../types/task';
+import { createTask, getTasks, taskAction, getTaskCheckpoints, getTaskSagaEffects, getTaskCompensations } from '../api/taskApi';
+import type { AgentTask, AgentTaskCheckpoint, AgentTaskEffect, AgentTaskCompensation } from '../types/task';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -21,6 +21,8 @@ export function TaskManagementPage() {
   const [checkpointOpen, setCheckpointOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<AgentTask>();
   const [checkpoints, setCheckpoints] = useState<AgentTaskCheckpoint[]>([]);
+  const [effects, setEffects] = useState<AgentTaskEffect[]>([]);
+  const [compensations, setCompensations] = useState<AgentTaskCompensation[]>([]);
   const [form] = Form.useForm<{ title: string; description: string }>();
 
   const refresh = useCallback(async () => {
@@ -70,8 +72,14 @@ export function TaskManagementPage() {
   async function openCheckpointPanel(task: AgentTask) {
     setSelectedTask(task);
     setCheckpointOpen(true);
-    try { setCheckpoints(await getTaskCheckpoints(task.id)); }
-    catch { setError('Checkpoint 读取失败'); }
+    try {
+      const [checkpointRows, effectRows, compensationRows] = await Promise.all([
+        getTaskCheckpoints(task.id), getTaskSagaEffects(task.id), getTaskCompensations(task.id),
+      ]);
+      setCheckpoints(checkpointRows);
+      setEffects(effectRows);
+      setCompensations(compensationRows);
+    } catch { setError('执行轨迹读取失败'); }
   }
 
   const columns: ColumnsType<AgentTask> = [
@@ -108,6 +116,8 @@ export function TaskManagementPage() {
       </Modal>
       <Modal title={`任务执行轨迹：${selectedTask?.title ?? ''}`} open={checkpointOpen} onCancel={() => setCheckpointOpen(false)} footer={null} width={760}>
         <List size="small" dataSource={checkpoints} locale={{ emptyText: 'Worker 尚未保存 Checkpoint' }} renderItem={(item) => <List.Item><div><Text strong>{item.stepOrder + 1}. {item.stepCode}</Text> <Tag color={item.status === 'COMPLETED' ? 'success' : item.status === 'FAILED' ? 'error' : 'processing'}>{item.status}</Tag><Paragraph className="multiline-text">{item.output || '无输出快照'}</Paragraph></div></List.Item>} />
+        <Card size="small" title="Saga 副作用"><List size="small" dataSource={effects} locale={{ emptyText: '没有登记可补偿的副作用' }} renderItem={(effect) => <List.Item><div><Text strong>{effect.effectType}</Text> <Tag color={effect.status === 'COMPENSATED' ? 'success' : 'processing'}>{effect.status}</Tag><Paragraph className="multiline-text">{effect.effectPayload}</Paragraph><Text type="secondary">Idempotency Key: {effect.idempotencyKey}</Text></div></List.Item>} /></Card>
+        <Card size="small" title="补偿记录"><List size="small" dataSource={compensations} locale={{ emptyText: '尚无补偿记录' }} renderItem={(item) => <List.Item><div><Text strong>{item.compensationAction}</Text> <Tag color={item.status === 'COMPLETED' ? 'success' : 'warning'}>{item.status}</Tag><Paragraph>{item.errorMessage || '补偿完成'}</Paragraph></div></List.Item>} /></Card>
         <Text type="secondary">Checkpoint 由后台 Worker 写入，前端只读，避免客户端伪造已完成步骤。</Text>
       </Modal>
     </main>
