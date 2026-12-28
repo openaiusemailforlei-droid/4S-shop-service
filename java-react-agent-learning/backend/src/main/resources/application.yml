@@ -15,6 +15,18 @@ spring:
       max-request-size: 10MB
   # Default to no chat model so the app boots without a paid API key.
   ai:
+    mcp:
+      client:
+        enabled: ${MCP_CLIENT_ENABLED:false}
+        name: agent-learning-mcp-client
+        version: 1.0.0
+        type: SYNC
+        request-timeout: 20s
+        streamable-http:
+          connections:
+            external-tools:
+              url: ${MCP_SERVER_URL:http://localhost:8090}
+              endpoint: /mcp
     model:
       chat: ${SPRING_AI_MODEL_CHAT:none}
       embedding: ${SPRING_AI_MODEL_EMBEDDING:none}
