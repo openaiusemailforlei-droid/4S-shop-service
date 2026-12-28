@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Input, List, Modal, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Form, Input, InputNumber, List, Modal, Select, Space, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { CheckOutlined, PauseOutlined, PlayCircleOutlined, PlusOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons';
 import { createTask, getTasks, taskAction, getTaskCheckpoints, saveTaskCheckpoint } from '../api/taskApi';
@@ -108,8 +108,8 @@ export function TaskManagementPage() {
           <Title level={5}>保存当前步骤快照</Title>
           <Form form={checkpointForm} layout="vertical" initialValues={{ status: 'COMPLETED', output: '{}' }}>
             <Form.Item name="stepCode" label="步骤编码" rules={[{ required: true }]}><Input maxLength={100} /></Form.Item>
-            <Form.Item name="stepOrder" label="步骤顺序" rules={[{ required: true }]}><Input type="number" /></Form.Item>
-            <Form.Item name="status" label="步骤状态" rules={[{ required: true }]}><Input placeholder="STARTED / COMPLETED / FAILED" /></Form.Item>
+            <Form.Item name="stepOrder" label="步骤顺序" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
+            <Form.Item name="status" label="步骤状态" rules={[{ required: true }]}><Select options={[{ value: 'STARTED' }, { value: 'COMPLETED' }, { value: 'FAILED' }]} /></Form.Item>
             <Form.Item name="output" label="JSON 或文本快照"><Input.TextArea rows={4} maxLength={20000} /></Form.Item>
             <Button type="primary" onClick={() => void submitCheckpoint()}>保存 Checkpoint</Button>
           </Form>
