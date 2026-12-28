@@ -27,10 +27,12 @@ class ConversationSummaryPersistenceServiceTest {
     void shouldIgnoreStaleSummaryCursorFromConcurrentRequest() {
         ConversationSummary newer = new ConversationSummary(
                 "conversation-1", "Newer summary", 80L, 5L, OffsetDateTime.now());
+        when(summaryMapper.lockConversation("conversation-1")).thenReturn("conversation-1");
         when(summaryMapper.findByConversationId("conversation-1")).thenReturn(newer);
 
         persistenceService.saveNextVersion("conversation-1", "Stale summary", 42L);
 
+        verify(summaryMapper).lockConversation("conversation-1");
         verify(summaryMapper, never()).upsert(anyString(), anyString(), anyLong());
         verify(summaryMapper, never()).insertHistory(anyString(), anyLong(), anyString(), anyLong());
     }
@@ -41,12 +43,14 @@ class ConversationSummaryPersistenceServiceTest {
                 "conversation-1", "Previous summary", 24L, 2L, OffsetDateTime.now());
         ConversationSummary current = new ConversationSummary(
                 "conversation-1", "Updated summary", 42L, 3L, OffsetDateTime.now());
+        when(summaryMapper.lockConversation("conversation-1")).thenReturn("conversation-1");
         when(summaryMapper.findByConversationId("conversation-1"))
                 .thenReturn(previous, current);
 
         persistenceService.saveNextVersion("conversation-1", "Updated summary", 42L);
 
         InOrder order = inOrder(summaryMapper);
+        order.verify(summaryMapper).lockConversation("conversation-1");
         order.verify(summaryMapper).findByConversationId("conversation-1");
         order.verify(summaryMapper).insertHistory(
                 "conversation-1", 2L, "Previous summary", 24L);
