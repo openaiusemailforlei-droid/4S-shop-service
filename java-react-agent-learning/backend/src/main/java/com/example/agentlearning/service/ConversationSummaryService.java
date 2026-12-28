@@ -22,6 +22,7 @@ public class ConversationSummaryService {
     private static final Logger LOGGER = LoggerFactory.getLogger(ConversationSummaryService.class);
     private static final int RECENT_MESSAGE_COUNT = 24;
     private static final int MAX_SUMMARY_INPUT_CHARACTERS = 12_000;
+    private static final int MAX_PREVIOUS_SUMMARY_CHARACTERS = 4_000;
 
     private final ConversationSummaryMapper summaryMapper;
     private final ModelCallExecutor modelCallExecutor;
@@ -80,7 +81,8 @@ public class ConversationSummaryService {
             return previousSummary;
         }
 
-        String prompt = "Previous durable summary:\n" + previousSummary
+        String boundedPreviousSummary = truncateMiddle(previousSummary, MAX_PREVIOUS_SUMMARY_CHARACTERS);
+        String prompt = "Previous durable summary:\n" + boundedPreviousSummary
                 + "\n\nOldest unsummarized messages (in chronological order):\n"
                 + String.join("\n", promptLines);
         try {
