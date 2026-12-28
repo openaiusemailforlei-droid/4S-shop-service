@@ -1,0 +1,78 @@
+package com.example.agentlearning.service;
+
+import com.example.agentlearning.agent.ModelCallExecutor;
+import com.example.agentlearning.mapper.ConversationSummaryMapper;
+import com.example.agentlearning.model.AgentMessage;
+import com.example.agentlearning.model.ConversationSummary;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * Maintains a durable summary for older conversation turns.
+ * Recent messages stay verbatim; summarized message IDs prevent re-summarizing the same history.
+ */
+@Service
+public class ConversationSummaryService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ConversationSummaryService.class);
+    private static final int RECENT_MESSAGE_COUNT = 24;
+    private static final int MAX_SUMMARY_INPUT_CHARACTERS = 12_000;
+
+    private final ConversationSummaryMapper summaryMapper;
+    private final ModelCallExecutor modelCallExecutor;
+
+    public ConversationSummaryService(ConversationSummaryMapper summaryMapper,
+                                      ModelCallExecutor modelCallExecutor) {
+        this.summaryMapper = summaryMapper;
+        this.modelCallExecutor = modelCallExecutor;
+    }
+
+    /**
+     * Updates the summary only for newly eligible older messages.
+     * If the summarization provider fails, the last valid summary is retained.
+     */
+    public String refreshAndGet(String conversationId, List<AgentMessage> history) {
+        ConversationSummary existing = summaryMapper.findByConversationId(conversationId);
+        String previousSummary = existing == null ? "" : existing.summaryText();
+        int cutoff = Math.max(0, history.size() - RECENT_MESSAGE_COUNT);
+        if (cutoff == 0) {
+            return previousSummary;
+        }
+
+        long summarizedThrough = existing == null || existing.summarizedThroughMessageId() == null
+                ? 0L : existing.summarizedThroughMessageId();
+        List<AgentMessage> newlyEligible = history.subList(0, cutoff).stream()
+                .filter(message -> message.id() != null && message.id() > summarizedThrough)
+                .toList();
+        if (newlyEligible.isEmpty()) {
+            return previousSummary;
+        }
+
+        String newMessages = newlyEligible.stream()
+                .map(message -> message.role() + ": " + message.content())
+                .collect(Collectors.joining("\n"));
+        String prompt = "Previous durable summary:\n" + previousSummary
+                + "\n\nNew older messages to merge into the summary:\n"
+                + trimFromStart(newMessages, MAX_SUMMARY_INPUT_CHARACTERS);
+        try {
+            String updatedSummary = modelCallExecutor.generateSummary(prompt);
+            if (updatedSummary == null || updatedSummary.isBlank()) {
+                return previousSummary;
+            }
+            long lastIncludedId = newlyEligible.getLast().id();
+            summaryMapper.upsert(conversationId, updatedSummary, lastIncludedId);
+            return updatedSummary;
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Conversation summarization failed; retaining previous summary: {}", exception.getMessage());
+            return previousSummary;
+        }
+    }
+
+    private String trimFromStart(String value, int maxCharacters) {
+        return value.length() <= maxCharacters ? value : value.substring(value.length() - maxCharacters);
+    }
+}
