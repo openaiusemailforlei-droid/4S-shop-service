@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS agent_task (
     current_step VARCHAR(100) NOT NULL DEFAULT 'created',
     failure_reason TEXT,
     version BIGINT NOT NULL DEFAULT 0,
+    attempt_no INTEGER NOT NULL DEFAULT 0 CHECK (attempt_no >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -162,3 +163,5 @@ ALTER TABLE agent_task ADD COLUMN IF NOT EXISTS worker_claim_token VARCHAR(36);
 ALTER TABLE agent_task ADD COLUMN IF NOT EXISTS worker_claimed_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_agent_task_worker_claim
     ON agent_task(status, worker_claimed_at, updated_at);
+
+ALTER TABLE agent_task ADD COLUMN IF NOT EXISTS attempt_no INTEGER NOT NULL DEFAULT 0;
