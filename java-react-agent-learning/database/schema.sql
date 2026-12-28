@@ -155,3 +155,10 @@ CREATE TABLE IF NOT EXISTS agent_inventory_reservation (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+
+-- Worker lease prevents two application instances from executing the same task step concurrently.
+ALTER TABLE agent_task ADD COLUMN IF NOT EXISTS worker_claim_token VARCHAR(36);
+ALTER TABLE agent_task ADD COLUMN IF NOT EXISTS worker_claimed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_agent_task_worker_claim
+    ON agent_task(status, worker_claimed_at, updated_at);
