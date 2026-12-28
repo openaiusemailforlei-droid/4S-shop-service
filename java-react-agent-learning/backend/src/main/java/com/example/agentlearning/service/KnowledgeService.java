@@ -7,17 +7,17 @@ import com.example.agentlearning.mapper.KnowledgeMapper;
 import com.example.agentlearning.model.KnowledgeChunk;
 import com.example.agentlearning.model.KnowledgeDocument;
 import com.example.agentlearning.model.KnowledgeSearchHit;
-import org.springframework.beans.factory.ObjectProvider;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
