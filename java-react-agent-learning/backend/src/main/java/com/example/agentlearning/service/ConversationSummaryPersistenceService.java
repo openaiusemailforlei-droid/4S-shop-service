@@ -1,0 +1,29 @@
+package com.example.agentlearning.service;
+
+import com.example.agentlearning.mapper.ConversationSummaryMapper;
+import com.example.agentlearning.model.ConversationSummary;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Persists the current summary and its immutable history version atomically. */
+@Service
+public class ConversationSummaryPersistenceService {
+
+    private final ConversationSummaryMapper summaryMapper;
+
+    public ConversationSummaryPersistenceService(ConversationSummaryMapper summaryMapper) {
+        this.summaryMapper = summaryMapper;
+    }
+
+    @Transactional
+    public void saveNextVersion(String conversationId, String summaryText,
+                                long summarizedThroughMessageId) {
+        summaryMapper.upsert(conversationId, summaryText, summarizedThroughMessageId);
+        ConversationSummary current = summaryMapper.findByConversationId(conversationId);
+        if (current == null) {
+            throw new IllegalStateException("Conversation summary was not persisted");
+        }
+        summaryMapper.insertHistory(current.conversationId(), current.version(),
+                current.summaryText(), current.summarizedThroughMessageId());
+    }
+}
