@@ -28,14 +28,16 @@
 - 8 个学习模块，均有第一版课程内容、学习目标、关键概念、执行流程、代码示例和面试题。
 - LangGraph4j Graph 实验页面展示节点执行轨迹。
 - 真实模型执行链路：输入校验 → 上下文准备 → 模型与工具执行 → 结束。
-- 对话支持 POST + SSE Token 流式输出；客户端断开后会在下一次 Token 回调时中止流，且不自动重放已经发送给浏览器的部分内容。\n- SSE 发送独立的安全执行轨迹事件（节点名称与状态），不暴露模型内部隐式推理。
+- 对话支持 POST + SSE Token 流式输出；客户端断开后会在下一次 Token 回调时中止流，且不自动重放已经发送给浏览器的部分内容。
+- SSE 发送独立的安全执行轨迹事件（节点名称与状态），不暴露模型内部隐式推理。
 - 模型未配置时应用仍可启动；对话 API 返回明确的服务未启用错误，不会伪造模型回答。
 - 内置只读知识解释和知识库检索工具；工具不会执行任意 SQL、Shell 或代码。
 
 ### 会话与可靠性
 - PostgreSQL 保存完整会话与消息历史。
 - Redis 缓存最近上下文，TTL 12 小时；Redis 不可用时回退到 PostgreSQL。
-- 超过最近 24 条消息后，会对更早消息做增量摘要；摘要与最后纳入摘要的消息 ID 持久化到 PostgreSQL。\n- 每次模型请求只取有界上下文（最多 24 条消息、18,000 字符），并拼接长期摘要；摘要失败时保留上一版摘要。
+- 超过最近 24 条消息后，会对更早消息做增量摘要；摘要与最后纳入摘要的消息 ID 持久化到 PostgreSQL。
+- 每次模型请求只取有界上下文（最多 24 条消息、18,000 字符），并拼接长期摘要；摘要失败时保留上一版摘要。
 - 模型请求使用固定大小线程池、有界队列和 45 秒超时。
 - Resilience4j 对网络瞬态错误最多尝试两次，并通过 Circuit Breaker 保护下游。
 - 用户消息先持久化；模型失败不会丢失原始用户输入。
@@ -44,14 +46,16 @@
 - TXT / Markdown 本地解析。
 - PDF / DOCX / PPTX 通过 LlamaParse API 解析（需要 `LLAMA_CLOUD_API_KEY`）。
 - 文本清洗、重叠 Chunk、文档元数据和 Chunk 通过 MyBatis / PostgreSQL 保存。
-- 可选 Milvus 向量索引与语义检索（需要 Embedding API Key 和 Milvus 服务）。\n- Agent 检索工具将 PostgreSQL 关键词结果与 Milvus 向量结果通过 Reciprocal Rank Fusion（RRF）融合；当前尚未接入专用 Cross-Encoder Reranker。
+- 可选 Milvus 向量索引与语义检索（需要 Embedding API Key 和 Milvus 服务）。
+- Agent 检索工具将 PostgreSQL 关键词结果与 Milvus 向量结果通过 Reciprocal Rank Fusion（RRF）融合；当前尚未接入专用 Cross-Encoder Reranker。
 - 向量功能关闭时使用 PostgreSQL 关键词检索，不会把关键词检索冒充向量检索。
 - 删除文档时同步清理对应向量记录。
 - 提供基础检索评估：用固定查询和期望词检查检索覆盖率；这不是完整的 LLM-as-a-judge 质量评估。
 
 ### 长任务与审批
 - PostgreSQL 持久化任务状态、每一步 Checkpoint、演示副作用和补偿记录。
-- 有界异步 Worker 逐步执行 `prepare_context`、`execute_task`、`finalize_task` 三个步骤。\n- Checkpoint 保存每个步骤的 attempt ID：进程异常退出后重用同一个 ID 保证副作用幂等；人工重试时创建新 attempt ID，避免复用已补偿的旧副作用。
+- 有界异步 Worker 逐步执行 `prepare_context`、`execute_task`、`finalize_task` 三个步骤。
+- Checkpoint 保存每个步骤的 attempt ID：进程异常退出后重用同一个 ID 保证副作用幂等；人工重试时创建新 attempt ID，避免复用已补偿的旧副作用。
 - 支持创建、启动、暂停、恢复、请求审批、批准、拒绝、重试、完成、失败和取消。
 - 应用启动时会重新调度仍处于 RUNNING 的任务，并跳过已完成 Checkpoint。
 - 任务描述可加入 `[reserve:SKU-001:2]` 创建可撤销的库存预留；加入 `[simulate-failure]` 可触发一次失败，Worker 会释放已预留库存并记录 Saga 补偿，重试后可继续完成。副作用使用唯一幂等键。
