@@ -49,12 +49,27 @@ export function EvaluationPage() {
     }
   }
 
+  async function runGoldenDataset() {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const response = await axios.get<GoldenDatasetResult>(
+        '/api/evaluation/golden/engineering-notes/v1',
+      );
+      setGoldenResult(response.data);
+    } catch {
+      setError('Golden Dataset 执行失败，请确认数据库已初始化并且知识库可检索。');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main className="lesson-page">
       <div className="lesson-hero"><Tag color="cyan">EVALUATION</Tag><Title level={2}>RAG 检索评估</Title><Paragraph>通过固定查询和期望关键词，观察检索结果是否覆盖预期信息。此处是可复现的基础 Recall 检查，不等同于完整语义质量评估。</Paragraph></div>
       <Card className="lesson-card">
         <Title level={4}>运行一个检索测试</Title>
-        <Paragraph type="secondary">期望词用英文逗号分隔。请先在知识库中上传包含这些内容的文档。</Paragraph>
+        <Paragraph type="secondary">期望词用英文逗号分隔。系统已预置入门知识文档，也可以在知识库页面上传自己的资料。</Paragraph>
         <Space direction="vertical" style={{ width: '100%' }}>
           <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="检索问题" />
           <Input value={terms} onChange={event => setTerms(event.target.value)} placeholder="期望命中词，逗号分隔" />
