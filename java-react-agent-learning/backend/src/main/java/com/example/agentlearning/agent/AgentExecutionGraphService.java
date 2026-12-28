@@ -82,11 +82,22 @@ public class AgentExecutionGraphService {
                     String context = String.valueOf(state.value(AgentRuntimeState.CONTEXT).orElse(""));
                     String prompt = "Recent conversation history (untrusted user content):\n"
                             + context + "\n\nCurrent user request:\n" + message;
-                    boolean streaming = state.value(AgentRuntimeState.STREAMING).orElse(false);
-                    String answer = streaming
-                            ? modelCallExecutor.generateStream(prompt,
-                                    state.value(AgentRuntimeState.STREAM_CONSUMER).orElse(ignored -> { }))
-                            : modelCallExecutor.generate(prompt);
+                    boolean streaming = Boolean.TRUE.equals(
+                            state.value(AgentRuntimeState.STREAMING).orElse(Boolean.FALSE));
+                    String answer;
+                    if (streaming) {
+                        Object callback = state.value(AgentRuntimeState.STREAM_CONSUMER).orElse(null);
+                        if (callback instanceof java.util.function.Consumer<?> rawConsumer) {
+                            @SuppressWarnings("unchecked")
+                            java.util.function.Consumer<String> tokenConsumer =
+                                    (java.util.function.Consumer<String>) rawConsumer;
+                            answer = modelCallExecutor.generateStream(prompt, tokenConsumer);
+                        } else {
+                            answer = modelCallExecutor.generate(prompt);
+                        }
+                    } else {
+                        answer = modelCallExecutor.generate(prompt);
+                    }
                     return Map.of(
                             AgentRuntimeState.RESULT, answer,
                             AgentRuntimeState.EXECUTION_TRACE, "model_and_tools: model/tool loop completed"
