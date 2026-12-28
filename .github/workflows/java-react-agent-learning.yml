@@ -63,3 +63,17 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run build
+
+  container-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        working-directory: java-react-agent-learning
+        run: docker compose config
+      - name: Build Java backend image
+        run: docker build -t agent-learning-backend -f java-react-agent-learning/backend/Dockerfile java-react-agent-learning/backend
+      - name: Build React frontend image
+        run: docker build -t agent-learning-frontend -f java-react-agent-learning/frontend/Dockerfile java-react-agent-learning/frontend
