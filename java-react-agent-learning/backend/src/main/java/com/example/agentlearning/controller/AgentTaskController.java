@@ -2,6 +2,7 @@ package com.example.agentlearning.controller;
 
 import com.example.agentlearning.model.AgentTask;
 import com.example.agentlearning.service.AgentTaskService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +22,7 @@ public class AgentTaskController {
     }
 
     @PostMapping
-    public AgentTask create(@RequestBody CreateTaskRequest request) {
+    public AgentTask create(@Valid @RequestBody CreateTaskRequest request) {
         return taskService.create(request.title(), request.description());
     }
 
