@@ -50,6 +50,24 @@ class ConversationSummaryServiceTest {
         verify(summaryMapper).upsert("conversation-1", "Durable summary", 1L);
     }
 
+    @Test
+    void shouldRetainPreviousSummaryWhenNoModelIsConfigured() {
+        List<AgentMessage> history = new ArrayList<>();
+        for (long id = 1; id <= 26; id++) {
+            history.add(message(id, "Message " + id));
+        }
+        when(summaryMapper.findByConversationId("conversation-1"))
+                .thenReturn(new com.example.agentlearning.model.ConversationSummary(
+                        "conversation-1", "Existing summary", 1L, 1L, OffsetDateTime.now()));
+        when(modelCallExecutor.isAvailable()).thenReturn(false);
+
+        String summary = summaryService.refreshAndGet("conversation-1", history);
+
+        assertThat(summary).isEqualTo("Existing summary");
+        verify(modelCallExecutor, never()).generateSummary(anyString());
+        verify(summaryMapper, never()).upsert(anyString(), anyString(), anyLong());
+    }
+
     private AgentMessage message(Long id, String content) {
         return new AgentMessage(id, "conversation-1", "user", content, OffsetDateTime.now());
     }
