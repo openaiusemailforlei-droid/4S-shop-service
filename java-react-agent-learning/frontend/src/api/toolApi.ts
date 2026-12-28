@@ -10,6 +10,7 @@ export interface ToolCatalog {
   localTools: ToolDescriptor[];
   mcpEnabled: boolean;
   mcpServerUrl: string;
+  allowedMcpTools: string[];
   note: string;
 }
 
