@@ -97,6 +97,7 @@ public class KnowledgeService {
     }
 
     public List<KnowledgeDocument> list(String knowledgeBaseId) {
+        validateKnowledgeBaseId(knowledgeBaseId);
         return mapper.findDocuments(knowledgeBaseId);
     }
 
@@ -105,6 +106,7 @@ public class KnowledgeService {
      * When Milvus is disabled, the same method safely degrades to keyword-only retrieval.
      */
     public List<String> searchRelevant(String knowledgeBaseId, String query) {
+        validateKnowledgeBaseId(knowledgeBaseId);
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("请输入检索关键词");
         }
@@ -151,13 +153,24 @@ public class KnowledgeService {
     }
 
     public List<KnowledgeChunk> search(String knowledgeBaseId, String query) {
+        validateKnowledgeBaseId(knowledgeBaseId);
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("请输入检索关键词");
         }
         return mapper.searchChunks(knowledgeBaseId, query.trim(), 10);
     }
 
+    private void validateKnowledgeBaseId(String knowledgeBaseId) {
+        if (knowledgeBaseId == null || !knowledgeBaseId.matches("[a-zA-Z0-9_-]{1,100}")) {
+            throw new IllegalArgumentException("知识库 ID 仅允许字母、数字、下划线和连字符");
+        }
+    }
+
     public void delete(String knowledgeBaseId, String documentId) {
+        validateKnowledgeBaseId(knowledgeBaseId);
+        if (documentId == null || !documentId.matches("[a-fA-F0-9-]{36}")) {
+            throw new IllegalArgumentException("文档 ID 格式不合法");
+        }
         // External vector cleanup is not part of the PostgreSQL transaction.
         MilvusKnowledgeVectorStore vectorStore = vectorStoreProvider.getIfAvailable();
         if (vectorStore != null) {
