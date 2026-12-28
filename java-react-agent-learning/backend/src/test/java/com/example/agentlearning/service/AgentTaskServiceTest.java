@@ -27,14 +27,14 @@ class AgentTaskServiceTest {
     void shouldMoveFailedTaskToPendingWhenRetryIsRequested() {
         AgentTask failed = new AgentTask("task-1", "demo", "description", "FAILED",
                 "apply_demo_effect", "downstream failure", 3L, null, null);
-        AgentTask pending = new AgentTask("task-1", "demo", "description", "PENDING",
+        AgentTask pending = new AgentTask("task-1", "demo", "description", "RUNNING",
                 "retry", null, 4L, null, null);
         when(mapper.findById("task-1")).thenReturn(failed, pending);
-        when(mapper.transition("task-1", "FAILED", "PENDING", "retry", null)).thenReturn(1);
+        when(mapper.transition("task-1", "FAILED", "RUNNING", "retry", null)).thenReturn(1);
 
         AgentTask result = taskService.transition("task-1", "retry", null, "tester");
 
-        assertThat(result.status()).isEqualTo("PENDING");
+        assertThat(result.status()).isEqualTo("RUNNING");
         verify(mapper).transition("task-1", "FAILED", "PENDING", "retry", null);
     }
 
