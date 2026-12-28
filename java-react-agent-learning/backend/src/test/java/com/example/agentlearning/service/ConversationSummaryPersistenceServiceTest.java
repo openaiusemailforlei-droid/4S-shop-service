@@ -24,6 +24,18 @@ class ConversationSummaryPersistenceServiceTest {
     private ConversationSummaryPersistenceService persistenceService;
 
     @Test
+    void shouldIgnoreStaleSummaryCursorFromConcurrentRequest() {
+        ConversationSummary newer = new ConversationSummary(
+                "conversation-1", "Newer summary", 80L, 5L, OffsetDateTime.now());
+        when(summaryMapper.findByConversationId("conversation-1")).thenReturn(newer);
+
+        persistenceService.saveNextVersion("conversation-1", "Stale summary", 42L);
+
+        verify(summaryMapper, never()).upsert(anyString(), anyString(), anyLong());
+        verify(summaryMapper, never()).insertHistory(anyString(), anyLong(), anyString(), anyLong());
+    }
+
+    @Test
     void shouldPersistCurrentSummaryAndItsVersionSnapshotInOrder() {
         ConversationSummary previous = new ConversationSummary(
                 "conversation-1", "Previous summary", 24L, 2L, OffsetDateTime.now());
