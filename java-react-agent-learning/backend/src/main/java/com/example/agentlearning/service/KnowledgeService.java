@@ -6,6 +6,7 @@ import com.example.agentlearning.knowledge.MilvusKnowledgeVectorStore;
 import com.example.agentlearning.mapper.KnowledgeMapper;
 import com.example.agentlearning.model.KnowledgeChunk;
 import com.example.agentlearning.model.KnowledgeDocument;
+import com.example.agentlearning.model.KnowledgeSearchHit;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -13,6 +14,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Orchestrates document parsing, chunking, relational persistence and optional vector indexing.
@@ -96,17 +100,54 @@ public class KnowledgeService {
         return mapper.findDocuments(knowledgeBaseId);
     }
 
+    /**
+     * Fuses keyword and vector rankings with Reciprocal Rank Fusion (RRF).
+     * When Milvus is disabled, the same method safely degrades to keyword-only retrieval.
+     */
     public List<String> searchRelevant(String knowledgeBaseId, String query) {
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("请输入检索关键词");
         }
+
+        List<KnowledgeSearchHit> vectorHits = List.of();
         MilvusKnowledgeVectorStore vectorStore = vectorStoreProvider.getIfAvailable();
         if (vectorStore != null) {
-            return vectorStore.search(knowledgeBaseId, query.trim(), 5);
+            vectorHits = vectorStore.searchHits(knowledgeBaseId, query.trim(), 10);
         }
-        return mapper.searchChunks(knowledgeBaseId, query.trim(), 10).stream()
-                .map(chunk -> "[document=" + chunk.documentId() + ", chunk=" + chunk.chunkIndex() + "] " + chunk.content())
+        List<KnowledgeChunk> keywordHits = mapper.searchChunks(knowledgeBaseId, query.trim(), 10);
+
+        Map<String, KnowledgeSearchHit> uniqueHits = new LinkedHashMap<>();
+        Map<String, Double> fusedScores = new LinkedHashMap<>();
+        addRankedHits(vectorHits, uniqueHits, fusedScores);
+        List<KnowledgeSearchHit> keywordAsHits = keywordHits.stream()
+                .map(chunk -> new KnowledgeSearchHit(
+                        String.valueOf(chunk.id()), chunk.documentId(), chunk.chunkIndex(),
+                        chunk.content(), null, "KEYWORD"))
                 .toList();
+        addRankedHits(keywordAsHits, uniqueHits, fusedScores);
+
+        return fusedScores.entrySet().stream()
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                .limit(5)
+                .map(entry -> {
+                    KnowledgeSearchHit hit = uniqueHits.get(entry.getKey());
+                    return "[document=" + hit.documentId() + ", chunk=" + hit.chunkIndex()
+                            + ", retrieval=HYBRID, rrf=" + String.format(java.util.Locale.ROOT, "%.5f", entry.getValue())
+                            + "] " + hit.content();
+                })
+                .toList();
+    }
+
+    private void addRankedHits(List<KnowledgeSearchHit> hits,
+                               Map<String, KnowledgeSearchHit> uniqueHits,
+                               Map<String, Double> fusedScores) {
+        for (int index = 0; index < hits.size(); index++) {
+            KnowledgeSearchHit hit = hits.get(index);
+            String key = hit.documentId() + ":" + hit.chunkIndex();
+            uniqueHits.putIfAbsent(key, hit);
+            double reciprocalRank = 1.0 / (60 + index + 1);
+            fusedScores.merge(key, reciprocalRank, Double::sum);
+        }
     }
 
     public List<KnowledgeChunk> search(String knowledgeBaseId, String query) {
