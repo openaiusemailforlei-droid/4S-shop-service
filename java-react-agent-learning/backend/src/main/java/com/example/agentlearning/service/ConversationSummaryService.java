@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.stream.Collectors;
 
 /**
@@ -52,18 +53,38 @@ public class ConversationSummaryService {
             return previousSummary;
         }
 
-        String newMessages = newlyEligible.stream()
-                .map(message -> message.role() + ": " + message.content())
-                .collect(Collectors.joining("\n"));
-        String prompt = "Previous durable summary:\n" + previousSummary
-                + "\n\nNew older messages to merge into the summary:\n"
-                + trimFromStart(newMessages, MAX_SUMMARY_INPUT_CHARACTERS);
+        // Process the oldest eligible messages first. Never advance the summary cursor
+        // past messages that were omitted because the model input budget was exhausted.
+        List<AgentMessage> batch = new ArrayList<>();
+        List<String> promptLines = new ArrayList<>();
+        int usedCharacters = 0;
+        for (AgentMessage message : newlyEligible) {
+            String line = message.role() + ": " + message.content();
+            int remaining = MAX_SUMMARY_INPUT_CHARACTERS - usedCharacters;
+            if (line.length() > remaining) {
+                if (batch.isEmpty() && remaining > 0) {
+                    promptLines.add(truncateMiddle(line, remaining));
+                    batch.add(message);
+                }
+                break;
+            }
+            promptLines.add(line);
+            batch.add(message);
+            usedCharacters += line.length() + 1;
+        }
+        if (batch.isEmpty()) {
+            return previousSummary;
+        }
+
+        String prompt = "Previous durable summary:\\n" + previousSummary
+                + "\\n\\nOldest unsummarized messages (in chronological order):\\n"
+                + String.join("\\n", promptLines);
         try {
             String updatedSummary = modelCallExecutor.generateSummary(prompt);
             if (updatedSummary == null || updatedSummary.isBlank()) {
                 return previousSummary;
             }
-            long lastIncludedId = newlyEligible.getLast().id();
+            long lastIncludedId = batch.getLast().id();
             summaryMapper.upsert(conversationId, updatedSummary, lastIncludedId);
             return updatedSummary;
         } catch (RuntimeException exception) {
@@ -72,7 +93,18 @@ public class ConversationSummaryService {
         }
     }
 
-    private String trimFromStart(String value, int maxCharacters) {
-        return value.length() <= maxCharacters ? value : value.substring(value.length() - maxCharacters);
+    /** Keeps both the beginning and end of one unusually large message. */
+    private String truncateMiddle(String value, int maxCharacters) {
+        if (value.length() <= maxCharacters) {
+            return value;
+        }
+        String marker = " ...[middle omitted]... ";
+        int contentLength = Math.max(0, maxCharacters - marker.length());
+        int prefixLength = contentLength / 2;
+        int suffixLength = contentLength - prefixLength;
+        return value.substring(0, prefixLength) + marker
+                + value.substring(value.length() - suffixLength);
     }
+
+
 }
