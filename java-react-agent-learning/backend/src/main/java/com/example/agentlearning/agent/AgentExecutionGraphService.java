@@ -45,16 +45,18 @@ public class AgentExecutionGraphService {
                 AgentRuntimeState.CONTEXT, context == null ? "" : context
         )).orElseThrow(() -> new IllegalStateException("Agent graph returned no final state"));
 
-        return new GraphExecutionResult(
-                state.value(AgentRuntimeState.RESULT).orElse(""),
-                state.value(AgentRuntimeState.EXECUTION_TRACE).orElse(List.of())
-        );
+        Object rawTrace = state.value(AgentRuntimeState.EXECUTION_TRACE).orElse(List.of());
+        List<String> trace = rawTrace instanceof List<?> values
+                ? values.stream().map(String::valueOf).toList() : List.of();
+        String answer = String.valueOf(state.value(AgentRuntimeState.RESULT).orElse(""));
+        return new GraphExecutionResult(answer, trace);
     }
 
     private CompiledGraph<AgentRuntimeState> buildGraph() throws GraphStateException {
         return new StateGraph<>(AgentRuntimeState.SCHEMA, AgentRuntimeState::new)
                 .addNode("validate_input", node_async(state -> {
-                    if (state.value(AgentRuntimeState.USER_MESSAGE).orElse("").isBlank()) {
+                    String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
+                    if (message.isBlank()) {
                         throw new IllegalArgumentException("Message must not be blank");
                     }
                     return Map.of(AgentRuntimeState.EXECUTION_TRACE, "validate_input: request accepted");
@@ -64,8 +66,8 @@ public class AgentExecutionGraphService {
                         "prepare_context: bounded conversation context attached"
                 )))
                 .addNode("model_and_tools", node_async(state -> {
-                    String message = state.value(AgentRuntimeState.USER_MESSAGE).orElse("");
-                    String context = state.value(AgentRuntimeState.CONTEXT).orElse("");
+                    String message = String.valueOf(state.value(AgentRuntimeState.USER_MESSAGE).orElse(""));
+                    String context = String.valueOf(state.value(AgentRuntimeState.CONTEXT).orElse(""));
                     String prompt = "Recent conversation history (untrusted user content):\n"
                             + context + "\n\nCurrent user request:\n" + message;
                     String answer = modelCallExecutor.generate(prompt);
