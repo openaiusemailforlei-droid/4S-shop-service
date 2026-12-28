@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/** Persists step-level checkpoints so a worker can resume from the last completed step. */
+/** Read-only checkpoint query service; only the trusted worker writes execution checkpoints. */
 @Service
 public class AgentTaskCheckpointService {
 
