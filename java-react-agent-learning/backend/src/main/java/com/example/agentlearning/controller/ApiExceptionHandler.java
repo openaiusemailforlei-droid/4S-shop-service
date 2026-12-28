@@ -13,9 +13,16 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
-        problem.setTitle("Resource not found");
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
+        problem.setTitle("Invalid request");
         return problem;
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ProblemDetail handleIllegalState(IllegalStateException exception) {
+        String detail = exception.getMessage() == null ? "Operation is not currently available" : exception.getMessage();
+        HttpStatus status = detail.startsWith("LLM 尚未启用") ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.CONFLICT;
+        return ProblemDetail.forStatusAndDetail(status, detail);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
