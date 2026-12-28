@@ -17,15 +17,12 @@
         INSERT INTO agent_task_checkpoint(task_id, step_code, step_order, status, output)
         VALUES(#{taskId}, #{stepCode}, #{stepOrder}, #{status}, #{output})
         ON CONFLICT (task_id, step_code) DO UPDATE SET
-            step_order = EXCLUDED.step_order,
-            status = EXCLUDED.status,
-            output = EXCLUDED.output,
-            updated_at = CURRENT_TIMESTAMP
+            step_order = EXCLUDED.step_order, status = EXCLUDED.status,
+            output = EXCLUDED.output, updated_at = CURRENT_TIMESTAMP
     </insert>
     <select id="findByTaskId" resultMap="CheckpointMap">
         SELECT id, task_id, step_code, step_order, status, output, updated_at
-        FROM agent_task_checkpoint WHERE task_id = #{taskId}
-        ORDER BY step_order
+        FROM agent_task_checkpoint WHERE task_id = #{taskId} ORDER BY step_order
     </select>
     <select id="findLatest" resultMap="CheckpointMap">
         SELECT id, task_id, step_code, step_order, status, output, updated_at
