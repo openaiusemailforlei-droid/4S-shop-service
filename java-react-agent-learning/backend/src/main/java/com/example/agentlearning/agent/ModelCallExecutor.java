@@ -7,6 +7,8 @@ import io.github.resilience4j.retry.RetryConfig;
 import jakarta.annotation.PreDestroy;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.StaticToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
@@ -44,13 +46,16 @@ public class ModelCallExecutor {
     private final ThreadPoolExecutor executor;
     private final Retry retry;
     private final CircuitBreaker circuitBreaker;
+    private final ObservationRegistry observationRegistry;
 
     public ModelCallExecutor(ObjectProvider<ChatModel> chatModelProvider, AgentTools tools,
                              ObjectProvider<ToolCallbackProvider> mcpProvider,
-                             @org.springframework.beans.factory.annotation.Value("${agent.tools.mcp-allowlist:}") String mcpAllowlist) {
+                             @org.springframework.beans.factory.annotation.Value("${agent.tools.mcp-allowlist:}") String mcpAllowlist,
+                             ObservationRegistry observationRegistry) {
         ChatModel chatModel = chatModelProvider.getIfAvailable();
         this.chatClient = chatModel == null ? null : ChatClient.create(chatModel);
         this.tools = tools;
+        this.observationRegistry = observationRegistry;
         this.mcpToolCallbackProvider = filterMcpTools(mcpProvider.getIfAvailable(), mcpAllowlist);
         this.executor = new ThreadPoolExecutor(
                 4, 4, 0, TimeUnit.MILLISECONDS,
@@ -121,6 +126,12 @@ public class ModelCallExecutor {
      * starts because replaying a partial answer could duplicate visible output or tool side effects.
      */
     public String generateStream(String prompt, Consumer<String> onToken) {
+        return Observation.createNotStarted("agent.model.call", observationRegistry)
+                .lowCardinalityKeyValue("mode", "stream")
+                .observe(() -> generateStreamInternal(prompt, onToken));
+    }
+
+    private String generateStreamInternal(String prompt, Consumer<String> onToken) {
         if (!isAvailable()) {
             throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai。");
         }
@@ -170,6 +181,12 @@ public class ModelCallExecutor {
     }
 
     private String execute(String prompt, boolean includeTools, String systemPrompt) {
+        return Observation.createNotStarted("agent.model.call", observationRegistry)
+                .lowCardinalityKeyValue("mode", includeTools ? "agent" : "summary")
+                .observe(() -> executeInternal(prompt, includeTools, systemPrompt));
+    }
+
+    private String executeInternal(String prompt, boolean includeTools, String systemPrompt) {
         if (!isAvailable()) {
             throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai。");
         }
