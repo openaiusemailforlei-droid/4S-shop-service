@@ -16,6 +16,13 @@ public class EvaluationController {
         this.evaluationService = evaluationService;
     }
 
+    @GetMapping("/golden/{knowledgeBaseId}/{datasetVersion}")
+    public RetrievalEvaluationService.GoldenDatasetResult runGoldenDataset(
+            @PathVariable String knowledgeBaseId,
+            @PathVariable String datasetVersion) {
+        return evaluationService.runGoldenDataset(knowledgeBaseId, datasetVersion);
+    }
+
     @PostMapping("/retrieval/{knowledgeBaseId}")
     public RetrievalEvaluationService.EvaluationResult evaluate(
             @PathVariable String knowledgeBaseId,
