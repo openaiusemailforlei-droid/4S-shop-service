@@ -114,5 +114,7 @@ public class KnowledgeService {
         if (mapper.deleteDocument(documentId, knowledgeBaseId) != 1) {
             throw new IllegalArgumentException("文档不存在或不属于当前知识库");
         }
+        // Keep the vector index in sync with the relational source-of-truth document record.
+        vectorStoreProvider.ifAvailable(store -> store.deleteDocument(knowledgeBaseId, documentId));
     }
 }
