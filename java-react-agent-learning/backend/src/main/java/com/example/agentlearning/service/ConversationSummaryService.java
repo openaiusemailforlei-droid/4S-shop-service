@@ -39,7 +39,7 @@ public class ConversationSummaryService {
         ConversationSummary existing = summaryMapper.findByConversationId(conversationId);
         String previousSummary = existing == null ? "" : existing.summaryText();
         int cutoff = Math.max(0, history.size() - RECENT_MESSAGE_COUNT);
-        if (cutoff == 0) {
+        if (cutoff == 0 || !modelCallExecutor.isAvailable()) {
             return previousSummary;
         }
 
