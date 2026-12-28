@@ -27,4 +27,28 @@
             version = agent_conversation_summary.version + 1,
             updated_at = CURRENT_TIMESTAMP
     </insert>
+    <resultMap id="SummaryHistoryMap" type="com.example.agentlearning.model.ConversationSummaryHistory">
+        <constructor>
+            <idArg column="conversation_id" javaType="java.lang.String"/>
+            <arg column="version" javaType="java.lang.Long"/>
+            <arg column="summary_text" javaType="java.lang.String"/>
+            <arg column="summarized_through_message_id" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <select id="findHistoryByConversationId" resultMap="SummaryHistoryMap">
+        SELECT conversation_id, version, summary_text,
+               summarized_through_message_id, created_at
+        FROM agent_conversation_summary_history
+        WHERE conversation_id = #{conversationId}
+        ORDER BY version DESC
+    </select>
+    <insert id="insertHistory">
+        INSERT INTO agent_conversation_summary_history(
+            conversation_id, version, summary_text, summarized_through_message_id
+        ) VALUES (
+            #{conversationId}, #{version}, #{summaryText}, #{summarizedThroughMessageId}
+        )
+        ON CONFLICT (conversation_id, version) DO NOTHING
+    </insert>
 </mapper>
