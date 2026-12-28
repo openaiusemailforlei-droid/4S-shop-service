@@ -86,10 +86,13 @@ docker compose --profile app up --build -d
 - PostgreSQL 和 Redis 会一并启动，首次创建数据卷时自动初始化 schema 与 seed。
 - 关闭：`docker compose --profile app down`
 
-需要同时启用 Milvus 向量检索时，先在 `.env` 中配置 Embedding Key 和 `AGENT_RAG_VECTOR_ENABLED=true`，然后同时启用两个 Profile：
+需要启用 Milvus 向量检索时，先在 `.env` 中配置 Embedding Key 和 `AGENT_RAG_VECTOR_ENABLED=true`。建议先启动向量依赖，确认 Milvus 完成启动后，再启动应用服务：
 
 ```bash
-docker compose --profile app --profile vector up --build -d
+docker compose --profile vector up -d
+docker compose logs -f milvus
+# 等待 Milvus standalone 完成启动后，再执行：
+docker compose --profile app up --build -d
 ```
 
 
