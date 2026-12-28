@@ -8,6 +8,8 @@ import com.example.agentlearning.model.KnowledgeChunk;
 import com.example.agentlearning.model.KnowledgeDocument;
 import com.example.agentlearning.model.KnowledgeSearchHit;
 import org.springframework.beans.factory.ObjectProvider;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -32,16 +34,19 @@ public class KnowledgeService {
     private final LlamaParseClient llamaParseClient;
     private final KnowledgePersistenceService persistenceService;
     private final ObjectProvider<MilvusKnowledgeVectorStore> vectorStoreProvider;
+    private final ObservationRegistry observationRegistry;
 
     public KnowledgeService(KnowledgeMapper mapper, KnowledgeChunker chunker,
                             LlamaParseClient llamaParseClient,
                             KnowledgePersistenceService persistenceService,
-                            ObjectProvider<MilvusKnowledgeVectorStore> vectorStoreProvider) {
+                            ObjectProvider<MilvusKnowledgeVectorStore> vectorStoreProvider,
+                            ObservationRegistry observationRegistry) {
         this.mapper = mapper;
         this.chunker = chunker;
         this.llamaParseClient = llamaParseClient;
         this.persistenceService = persistenceService;
         this.vectorStoreProvider = vectorStoreProvider;
+        this.observationRegistry = observationRegistry;
     }
 
     public KnowledgeDocument upload(String knowledgeBaseId, MultipartFile file) throws IOException {
@@ -106,6 +111,12 @@ public class KnowledgeService {
      * When Milvus is disabled, the same method safely degrades to keyword-only retrieval.
      */
     public List<String> searchRelevant(String knowledgeBaseId, String query) {
+        return Observation.createNotStarted("agent.rag.retrieve", observationRegistry)
+                .lowCardinalityKeyValue("retrieval", "hybrid-capable")
+                .observe(() -> searchRelevantInternal(knowledgeBaseId, query));
+    }
+
+    private List<String> searchRelevantInternal(String knowledgeBaseId, String query) {
         validateKnowledgeBaseId(knowledgeBaseId);
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("请输入检索关键词");
