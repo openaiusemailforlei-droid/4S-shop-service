@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.ArrayList;
-import java.util.stream.Collectors;
 
 /**
  * Maintains a durable summary for older conversation turns.
@@ -61,7 +60,8 @@ public class ConversationSummaryService {
         for (AgentMessage message : newlyEligible) {
             String line = message.role() + ": " + message.content();
             int remaining = MAX_SUMMARY_INPUT_CHARACTERS - usedCharacters;
-            if (line.length() > remaining) {
+            int lineCost = line.length() + (batch.isEmpty() ? 0 : 1);
+            if (lineCost > remaining) {
                 if (batch.isEmpty() && remaining > 0) {
                     promptLines.add(truncateMiddle(line, remaining));
                     batch.add(message);
@@ -70,7 +70,7 @@ public class ConversationSummaryService {
             }
             promptLines.add(line);
             batch.add(message);
-            usedCharacters += line.length() + 1;
+            usedCharacters += lineCost;
         }
         if (batch.isEmpty()) {
             return previousSummary;
