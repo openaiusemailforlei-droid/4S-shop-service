@@ -54,6 +54,7 @@ export function TaskManagementPage() {
       {task.status === 'RUNNING' && <Button size="small" icon={<PauseOutlined />} onClick={() => void runAction(task, 'pause')}>暂停</Button>}
       {task.status === 'RUNNING' && <Button size="small" onClick={() => void runAction(task, 'request-approval')}>请求审批</Button>}
       {task.status === 'WAITING_APPROVAL' && <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => void runAction(task, 'approve')}>批准</Button>}
+      {task.status === 'WAITING_APPROVAL' && <Button size="small" danger onClick={() => void runAction(task, 'reject')}>拒绝</Button>}
       {task.status === 'PAUSED' && <Button size="small" icon={<PlayCircleOutlined />} onClick={() => void runAction(task, 'resume')}>恢复</Button>}
       {task.status === 'FAILED' && <Button size="small" onClick={() => void runAction(task, 'retry')}>重试</Button>}
       {['PENDING', 'RUNNING', 'PAUSED', 'WAITING_APPROVAL'].includes(task.status) && <Button size="small" danger icon={<StopOutlined />} onClick={() => void runAction(task, 'cancel')}>取消</Button>}
