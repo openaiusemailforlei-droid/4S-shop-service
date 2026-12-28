@@ -11,6 +11,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.concurrent.Semaphore;
 
 /** Coordinates PostgreSQL history, Redis short-term context, long-term summaries and LangGraph4j. */
@@ -40,6 +41,11 @@ public class AgentChatService {
 
     /** Persists the user turn before the model call so failures never erase the original input. */
     public ChatTurnResult chat(AgentChatRequest request) {
+        return chat(request, null);
+    }
+
+    /** Same durable chat flow with an optional token callback for SSE clients. */
+    public ChatTurnResult chat(AgentChatRequest request, Consumer<String> tokenConsumer) {
         if (!executionGraph.isAvailable()) {
             throw new IllegalStateException("LLM 尚未启用。配置 LLM_API_KEY，并设置 SPRING_AI_MODEL_CHAT=openai。");
         }
@@ -64,7 +70,7 @@ public class AgentChatService {
 
             AgentExecutionGraphService.GraphExecutionResult graphResult;
             try {
-                graphResult = executionGraph.execute(request.message(), context);
+                graphResult = executionGraph.execute(request.message(), context, tokenConsumer);
             } catch (RuntimeException exception) {
                 contextCache.put(conversationId, context);
                 throw exception;
