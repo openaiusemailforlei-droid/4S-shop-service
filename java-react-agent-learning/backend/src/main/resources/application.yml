@@ -71,6 +71,13 @@ agent:
     lease-renew-interval-ms: ${AGENT_TASK_LEASE_RENEW_INTERVAL_MS:30000}
 
 management:
+  tracing:
+    enabled: ${OTEL_TRACING_ENABLED:false}
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLING_PROBABILITY:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
   endpoints:
     web:
       exposure:
