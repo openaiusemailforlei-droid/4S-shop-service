@@ -17,22 +17,8 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
-  # Default to no chat model so the app boots without a paid API key.
+  # Keep the app bootable without paid model credentials.
   ai:
-    tools:
-    mcp-allowlist: ${MCP_TOOL_ALLOWLIST:}
-  mcp:
-      client:
-        enabled: ${MCP_CLIENT_ENABLED:false}
-        name: agent-learning-mcp-client
-        version: 1.0.0
-        type: SYNC
-        request-timeout: 20s
-        streamable-http:
-          connections:
-            external-tools:
-              url: ${MCP_SERVER_URL:http://localhost:8090}
-              endpoint: /mcp
     model:
       chat: ${SPRING_AI_MODEL_CHAT:none}
       embedding: ${SPRING_AI_MODEL_EMBEDDING:none}
@@ -46,6 +32,18 @@ spring:
         options:
           model: ${EMBEDDING_MODEL:text-embedding-3-small}
           dimensions: ${EMBEDDING_DIMENSIONS:1536}
+    mcp:
+      client:
+        enabled: ${MCP_CLIENT_ENABLED:false}
+        name: agent-learning-mcp-client
+        version: 1.0.0
+        type: SYNC
+        request-timeout: 20s
+        streamable-http:
+          connections:
+            external-tools:
+              url: ${MCP_SERVER_URL:http://localhost:8090}
+              endpoint: /mcp
 
 mybatis:
   mapper-locations: classpath:/mapper/*.xml
@@ -58,8 +56,13 @@ agent:
     max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
   memory:
     redis-enabled: ${AGENT_REDIS_ENABLED:true}
+  tools:
+    # MCP tools are unavailable to the model unless their exact names are allowlisted here.
+    mcp-allowlist: ${MCP_TOOL_ALLOWLIST:}
   rag:
     vector-enabled: ${AGENT_RAG_VECTOR_ENABLED:false}
+  task-worker:
+    poll-interval-ms: ${AGENT_TASK_POLL_INTERVAL_MS:2000}
 
 management:
   endpoints:
