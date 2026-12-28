@@ -41,11 +41,23 @@
         FROM knowledge_document WHERE knowledge_base_id = #{knowledgeBaseId} ORDER BY created_at DESC
     </select>
     <select id="searchChunks" resultMap="ChunkMap">
-        SELECT id, document_id, knowledge_base_id, chunk_index, content
-        FROM knowledge_chunk
-        WHERE knowledge_base_id = #{knowledgeBaseId}
-          AND content ILIKE '%' || #{query} || '%'
-        ORDER BY id DESC LIMIT #{limit}
+        WITH query_terms AS (
+            SELECT DISTINCT lower(token) AS term
+            FROM regexp_split_to_table(#{query}, '[[:space:],，]+') AS token
+            WHERE length(token) &gt; 1
+        )
+        SELECT chunk.id, chunk.document_id, chunk.knowledge_base_id, chunk.chunk_index, chunk.content
+        FROM knowledge_chunk chunk
+        WHERE chunk.knowledge_base_id = #{knowledgeBaseId}
+          AND EXISTS (
+              SELECT 1 FROM query_terms term
+              WHERE lower(chunk.content) LIKE '%' || term.term || '%'
+          )
+        ORDER BY (
+            SELECT COUNT(*) FROM query_terms term
+            WHERE lower(chunk.content) LIKE '%' || term.term || '%'
+        ) DESC, chunk.id DESC
+        LIMIT #{limit}
     </select>
     <delete id="deleteDocument">
         DELETE FROM knowledge_document WHERE id = #{id} AND knowledge_base_id = #{knowledgeBaseId}
