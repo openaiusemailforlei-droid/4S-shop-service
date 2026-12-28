@@ -19,3 +19,13 @@ export interface AgentTaskCheckpoint {
   output?: string;
   updatedAt?: string;
 }
+
+export interface AgentTaskCheckpoint {
+  id: number;
+  taskId: string;
+  stepCode: string;
+  stepOrder: number;
+  status: string;
+  output?: string;
+  updatedAt?: string;
+}
