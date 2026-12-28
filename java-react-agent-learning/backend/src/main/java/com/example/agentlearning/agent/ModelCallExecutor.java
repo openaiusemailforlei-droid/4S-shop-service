@@ -125,6 +125,18 @@ public class ModelCallExecutor {
         return circuitBreaker.getState().name();
     }
 
+    public int activeCount() {
+        return executor.getActiveCount();
+    }
+
+    public int queueSize() {
+        return executor.getQueue().size();
+    }
+
+    public int workerCapacity() {
+        return executor.getMaximumPoolSize();
+    }
+
     @PreDestroy
     public void shutdown() {
         executor.shutdownNow();
