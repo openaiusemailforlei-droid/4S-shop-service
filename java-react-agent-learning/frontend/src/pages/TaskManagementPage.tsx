@@ -76,7 +76,7 @@ export function TaskManagementPage() {
 
   return (
     <main className="lesson-page">
-      <div className="lesson-hero"><Tag color="cyan">STATE MACHINE · CHECKPOINT · SAGA</Tag><Title level={2}>长任务与人工审批</Title><Paragraph>任务由后台 Worker 执行，每一步的 Checkpoint 都持久化在 PostgreSQL。暂停后可从最后一个已完成步骤继续；任务描述包含 [simulate-failure] 时，可以观察一次失败和补偿后重试成功的流程。</Paragraph></div>
+      <div className="lesson-hero"><Tag color="cyan">STATE MACHINE · CHECKPOINT · SAGA</Tag><Title level={2}>长任务与人工审批</Title><Paragraph>任务由后台 Worker 执行，每一步的 Checkpoint 都持久化在 PostgreSQL。暂停后可从最后一个已完成步骤继续；任务描述包含 [reserve:SKU-001:2] 时会创建可撤销库存预留；再加入 [simulate-failure] 可以观察失败、Saga 释放库存和重试恢复。</Paragraph></div>
       <Card className="lesson-card">
         <Space style={{ width: '100%', justifyContent: 'space-between' }}><Title level={4}>任务列表</Title><Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建任务</Button></Space>
         {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
