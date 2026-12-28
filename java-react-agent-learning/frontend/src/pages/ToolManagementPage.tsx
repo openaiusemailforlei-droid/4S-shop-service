@@ -4,18 +4,6 @@ import { getToolCatalog, type ToolCatalog } from '../api/toolApi';
 
 const { Title, Paragraph, Text } = Typography;
 
-interface ToolDescriptor {
-  name: string;
-  description: string;
-  permissionLevel: string;
-  source: string;
-}
-interface ToolCatalog {
-  localTools: ToolDescriptor[];
-  mcpEnabled: boolean;
-  mcpServerUrl: string;
-  note: string;
-}
 
 /** Read-only catalog of model-exposed local tools and MCP client configuration. */
 export function ToolManagementPage() {
