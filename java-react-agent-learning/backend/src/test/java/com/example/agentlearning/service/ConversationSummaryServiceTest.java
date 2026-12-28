@@ -39,6 +39,7 @@ class ConversationSummaryServiceTest {
             history.add(message(id, "Recent message " + id));
         }
         when(summaryMapper.findByConversationId("conversation-1")).thenReturn(null);
+        when(modelCallExecutor.isAvailable()).thenReturn(true);
         when(modelCallExecutor.generateSummary(anyString())).thenReturn("Durable summary");
 
         summaryService.refreshAndGet("conversation-1", history);
