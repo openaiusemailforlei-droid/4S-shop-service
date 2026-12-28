@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.agentlearning.mapper.RagEvaluationCaseMapper">
+    <resultMap id="EvaluationCaseMap" type="com.example.agentlearning.model.RagEvaluationCase">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="dataset_version" javaType="java.lang.String"/>
+            <arg column="knowledge_base_id" javaType="java.lang.String"/>
+            <arg column="query_text" javaType="java.lang.String"/>
+            <arg column="expected_terms" javaType="java.lang.String"/>
+            <arg column="enabled" javaType="java.lang.Boolean"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <select id="findEnabledByVersion" resultMap="EvaluationCaseMap">
+        SELECT id, dataset_version, knowledge_base_id, query_text,
+               expected_terms, enabled, created_at
+        FROM rag_evaluation_case
+        WHERE knowledge_base_id = #{knowledgeBaseId}
+          AND dataset_version = #{datasetVersion}
+          AND enabled = TRUE
+        ORDER BY id
+    </select>
+</mapper>
