@@ -19,6 +19,11 @@ public class ConversationSummaryPersistenceService {
     public void saveNextVersion(String conversationId, String summaryText,
                                 long summarizedThroughMessageId) {
         ConversationSummary previous = summaryMapper.findByConversationId(conversationId);
+        if (previous != null && previous.summarizedThroughMessageId() != null
+                && previous.summarizedThroughMessageId() >= summarizedThroughMessageId) {
+            // A concurrent request already persisted an equal or newer summary cursor.
+            return;
+        }
         if (previous != null) {
             summaryMapper.insertHistory(previous.conversationId(), previous.version(),
                     previous.summaryText(), previous.summarizedThroughMessageId());
