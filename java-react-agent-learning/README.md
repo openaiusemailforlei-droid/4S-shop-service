@@ -181,3 +181,6 @@ npm run dev
 ## CI
 
 仓库配置了 GitHub Actions，分别执行 Java 21 的 `mvn verify` 和 React TypeScript / Vite 构建。只有 GitHub Actions 实际通过后，才能将构建标记为通过。
+
+
+<!-- CI trigger: documentation synchronized with the current implementation. -->
