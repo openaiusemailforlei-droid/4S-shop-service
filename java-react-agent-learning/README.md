@@ -46,10 +46,10 @@
 ### RAG 与文档知识库
 - TXT / Markdown 本地解析。
 - PDF / DOCX / PPTX 通过 LlamaParse API 解析（需要 `LLAMA_CLOUD_API_KEY`）。
-- 文本清洗、重叠 Chunk、文档元数据和 Chunk 通过 MyBatis / PostgreSQL 保存。
+- 首次初始化会在 `engineering-notes` 知识库写入 5 篇入门文档，Agent RAG 工具和检索评估无需先上传文件即可演示。\n- 文本清洗、重叠 Chunk、文档元数据和 Chunk 通过 MyBatis / PostgreSQL 保存。
 - 可选 Milvus 向量索引与语义检索（需要 Embedding API Key 和 Milvus 服务）。
 - Agent 检索工具将 PostgreSQL 关键词结果与 Milvus 向量结果通过 Reciprocal Rank Fusion（RRF）融合；当前尚未接入专用 Cross-Encoder Reranker。
-- 向量功能关闭时使用 PostgreSQL 关键词检索，不会把关键词检索冒充向量检索。
+- 向量功能关闭时使用 PostgreSQL 分词关键词检索，不会把关键词检索冒充向量检索。
 - 删除文档时同步清理对应向量记录。
 - 提供基础检索评估：用固定查询和期望词检查检索覆盖率；这不是完整的 LLM-as-a-judge 质量评估。
 
