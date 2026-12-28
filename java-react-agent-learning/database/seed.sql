@@ -134,6 +134,7 @@ VALUES
  '理解 Logs、Metrics、Traces 的差异；知道 Agent 应记录哪些阶段信息；掌握基础 RAG 和工具调用评估指标。',
  'Logs：记录离散事件和异常详情。\nMetrics：记录成功率、延迟、队列长度、Token 和成本等聚合指标。\nTrace：串联一次请求的模型调用、工具、检索和数据库操作。\nGolden Dataset：经过人工确认的评测问题和标准答案/证据。\nRecall@K：前 K 个检索结果中是否覆盖相关证据。\nFaithfulness：回答是否被检索证据支持。',
  '1. 请求进入时生成 traceId。\n2. 记录会话、租户、模型和 Prompt 版本等非敏感标签。\n3. 为检索、模型和每次工具调用建立 Span。\n4. 记录耗时、Token、状态和错误类别。\n5. 定期运行 Golden Dataset 回归。\n6. 对质量、成本和延迟设置告警阈值。',
+ 'Timer.Sample sample = Timer.start(registry);\ntry { return agentService.run(request); }\nfinally { sample.stop(registry.timer("agent.run.duration")); }',
  '如何证明一个 Agent 版本比旧版本更好，而不是只凭几条 Demo 判断？',
  '建立版本化 Golden Dataset，覆盖常见问题、边界条件、越权请求、检索失败和工具异常。分别评估 Retrieval Recall@K、Answer Faithfulness、Tool Selection Accuracy、任务完成率、延迟和成本。上线前做离线回归，灰度阶段观察线上指标与用户反馈，保留 Prompt、模型和索引版本用于复现。')
 ON CONFLICT (module_code) DO UPDATE SET
