@@ -83,14 +83,7 @@ public class AgentTaskWorker {
         // A STARTED checkpoint means the process may have crashed after a side effect.
         // Reuse its attempt ID. A FAILED checkpoint means the previous attempt was compensated,
         // so a manual retry must receive a new idempotency key.
-        String attemptId;
-        if (previousCheckpoint != null && "STARTED".equals(previousCheckpoint.status())) {
-            attemptId = previousCheckpoint.output();
-        } else if (previousCheckpoint == null) {
-            attemptId = "first:" + UUID.randomUUID();
-        } else {
-            attemptId = "retry:" + UUID.randomUUID();
-        }
+        String attemptId = resolveAttemptId(previousCheckpoint);
         if (taskMapper.updateCurrentStep(task.id(), "RUNNING", nextStep) != 1) {
             return;
         }
@@ -113,6 +106,18 @@ public class AgentTaskWorker {
 
         taskMapper.saveCheckpoint(task.id(), nextStep, stepOrder, "COMPLETED", output);
         LOGGER.info("Task {} completed checkpoint {}", task.id(), nextStep);
+    }
+
+    /**
+     * Reuses the attempt key after a process crash, but creates a fresh key after a
+     * recorded failure because the previous attempt's Saga effects may be compensated.
+     */
+    static String resolveAttemptId(AgentTaskCheckpoint checkpoint) {
+        if (checkpoint != null && "STARTED".equals(checkpoint.status())
+                && checkpoint.output() != null && !checkpoint.output().isBlank()) {
+            return checkpoint.output();
+        }
+        return (checkpoint == null ? "first:" : "retry:") + UUID.randomUUID();
     }
 
     private String executeTaskStep(AgentTask task, String attemptId) {
