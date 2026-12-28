@@ -117,6 +117,7 @@ public class KnowledgeService {
             vectorHits = vectorStore.searchHits(knowledgeBaseId, query.trim(), 10);
         }
         List<KnowledgeChunk> keywordHits = mapper.searchChunks(knowledgeBaseId, query.trim(), 10);
+        String retrievalMode = vectorHits.isEmpty() || keywordHits.isEmpty() ? "SINGLE_CHANNEL" : "HYBRID_RRF";
 
         Map<String, KnowledgeSearchHit> uniqueHits = new LinkedHashMap<>();
         Map<String, Double> fusedScores = new LinkedHashMap<>();
@@ -134,7 +135,7 @@ public class KnowledgeService {
                 .map(entry -> {
                     KnowledgeSearchHit hit = uniqueHits.get(entry.getKey());
                     return "[document=" + hit.documentId() + ", chunk=" + hit.chunkIndex()
-                            + ", retrieval=HYBRID, rrf=" + String.format(java.util.Locale.ROOT, "%.5f", entry.getValue())
+                            + ", retrieval=" + retrievalMode + ", rrf=" + String.format(java.util.Locale.ROOT, "%.5f", entry.getValue())
                             + "] " + hit.content();
                 })
                 .toList();
