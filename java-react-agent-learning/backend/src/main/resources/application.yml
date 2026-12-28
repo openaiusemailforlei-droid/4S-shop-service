@@ -9,6 +9,10 @@ spring:
     username: ${DB_USERNAME:agent}
     password: ${DB_PASSWORD:agent}
     driver-class-name: org.postgresql.Driver
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
   ai:
     openai:
       api-key: ${LLM_API_KEY:}
@@ -16,6 +20,11 @@ spring:
       chat:
         options:
           model: ${LLM_MODEL:gpt-4.1-mini}
+
+agent:
+  runtime:
+    model-enabled: ${AGENT_MODEL_ENABLED:false}
+    max-concurrent-requests: ${AGENT_MAX_CONCURRENT_REQUESTS:4}
 
 mybatis:
   mapper-locations: classpath:/mapper/*.xml
