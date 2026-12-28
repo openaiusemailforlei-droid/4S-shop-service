@@ -72,7 +72,8 @@ agent:
   rag:
     vector-enabled: ${AGENT_RAG_VECTOR_ENABLED:false}
   task-worker:
-    poll-interval-ms: ${AGENT_TASK_POLL_INTERVAL_MS:2000}\n    lease-renew-interval-ms: ${AGENT_TASK_LEASE_RENEW_INTERVAL_MS:30000}
+    poll-interval-ms: ${AGENT_TASK_POLL_INTERVAL_MS:2000}
+    lease-renew-interval-ms: ${AGENT_TASK_LEASE_RENEW_INTERVAL_MS:30000}
 
 management:
   endpoints:
