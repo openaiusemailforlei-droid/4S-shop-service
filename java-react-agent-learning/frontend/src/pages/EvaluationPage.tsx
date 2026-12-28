@@ -14,11 +14,20 @@ interface EvaluationResult {
   passages: string[];
 }
 
+interface GoldenDatasetResult {
+  datasetVersion: string;
+  totalCases: number;
+  passedCases: number;
+  averageRecall: number;
+  cases: EvaluationResult[];
+}
+
 /** A simple, reproducible retrieval test page; score semantics are explicitly explained. */
 export function EvaluationPage() {
   const [query, setQuery] = useState('LangGraph4j Agent Runtime');
   const [terms, setTerms] = useState('LangGraph4j,Agent Runtime,StateGraph');
   const [result, setResult] = useState<EvaluationResult>();
+  const [goldenResult, setGoldenResult] = useState<GoldenDatasetResult>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -49,7 +58,7 @@ export function EvaluationPage() {
         <Space direction="vertical" style={{ width: '100%' }}>
           <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="检索问题" />
           <Input value={terms} onChange={event => setTerms(event.target.value)} placeholder="期望命中词，逗号分隔" />
-          <Button type="primary" icon={<ExperimentOutlined />} loading={loading} onClick={() => void runEvaluation()}>执行评估</Button>
+          <Space wrap><Button type="primary" icon={<ExperimentOutlined />} loading={loading} onClick={() => void runEvaluation()}>执行单条评估</Button><Button loading={loading} onClick={() => void runGoldenDataset()}>运行 Golden Dataset v1</Button></Space>
         </Space>
         {error && <Alert type="error" showIcon message={error} style={{ marginTop: 16 }} />}
       </Card>
@@ -60,6 +69,25 @@ export function EvaluationPage() {
         <Paragraph><Text strong>命中词：</Text>{result.matchedTerms.join('、') || '无'}</Paragraph>
         <Paragraph><Text strong>未命中词：</Text>{result.expectedTerms.filter(term => !result.matchedTerms.includes(term)).join('、') || '无'}</Paragraph>
         <List dataSource={result.passages} renderItem={(passage, index) => <List.Item><div><Text type="secondary">Passage {index + 1}</Text><Paragraph className="multiline-text">{passage}</Paragraph></div></List.Item>} />
+      </Card>}
+      {goldenResult && <Card className="lesson-card">
+        <Title level={4}>Golden Dataset 回归结果 · {goldenResult.datasetVersion}</Title>
+        <Space wrap>
+          <Tag color="blue">用例数：{goldenResult.totalCases}</Tag>
+          <Tag color="success">通过：{goldenResult.passedCases}</Tag>
+          <Tag color="warning">未通过：{goldenResult.totalCases - goldenResult.passedCases}</Tag>
+        </Space>
+        <Progress percent={Math.round(goldenResult.averageRecall * 100)} />
+        <Paragraph>平均 Expected Term Recall：{(goldenResult.averageRecall * 100).toFixed(1)}%。单条用例 Recall 不低于 80% 计为通过。</Paragraph>
+        <List dataSource={goldenResult.cases} renderItem={(item) => (
+          <List.Item>
+            <div>
+              <Text strong>{item.query}</Text>
+              <Paragraph type="secondary">Recall：{(item.expectedTermRecall * 100).toFixed(1)}% · 命中 {item.matchedTerms.length}/{item.expectedTerms.length}</Paragraph>
+              <Text type="secondary">命中词：{item.matchedTerms.join('、') || '无'}</Text>
+            </div>
+          </List.Item>
+        )} />
       </Card>}
       <Card className="lesson-card"><Title level={4}>后续应加入的评估指标</Title><Paragraph className="multiline-text">Recall@K、Precision@K、MRR、nDCG、Reranker 增益、Faithfulness、Answer Relevance、Citation Precision、Tool Selection Accuracy、任务成功率和人工评审。Golden Dataset 应版本化，并在每次 Prompt、模型、Chunk 或索引变更后回归。</Paragraph></Card>
     </main>
