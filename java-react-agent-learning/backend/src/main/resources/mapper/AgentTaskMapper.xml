@@ -37,4 +37,64 @@
         INSERT INTO agent_approval(task_id, decision, comment, decided_by)
         VALUES(#{taskId}, #{decision}, #{comment}, #{decidedBy})
     </insert>
+
+    <resultMap id="TaskCheckpointMap" type="com.example.agentlearning.model.AgentTaskCheckpoint">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="task_id" javaType="java.lang.String"/>
+            <arg column="step_code" javaType="java.lang.String"/>
+            <arg column="step_order" javaType="java.lang.Integer"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="output" javaType="java.lang.String"/>
+            <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="TaskEffectMap" type="com.example.agentlearning.model.AgentTaskEffect">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="task_id" javaType="java.lang.String"/>
+            <arg column="idempotency_key" javaType="java.lang.String"/>
+            <arg column="effect_type" javaType="java.lang.String"/>
+            <arg column="effect_payload" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+    <select id="findCheckpoints" resultMap="TaskCheckpointMap">
+        SELECT id, task_id, step_code, step_order, status, output, updated_at
+        FROM agent_task_checkpoint WHERE task_id = #{taskId} ORDER BY step_order
+    </select>
+    <insert id="saveCheckpoint">
+        INSERT INTO agent_task_checkpoint(task_id, step_code, step_order, status, output)
+        VALUES(#{taskId}, #{stepCode}, #{stepOrder}, #{status}, #{output})
+        ON CONFLICT (task_id, step_code) DO UPDATE SET
+            status = EXCLUDED.status, output = EXCLUDED.output, updated_at = CURRENT_TIMESTAMP
+    </insert>
+    <update id="updateCurrentStep">
+        UPDATE agent_task
+        SET current_step = #{stepCode}, updated_at = CURRENT_TIMESTAMP, version = version + 1
+        WHERE id = #{taskId} AND status = #{expectedStatus}
+    </update>
+    <insert id="insertEffect">
+        INSERT INTO agent_task_effect(task_id, idempotency_key, effect_type, effect_payload, status)
+        VALUES(#{taskId}, #{idempotencyKey}, #{effectType}, #{effectPayload}, 'APPLIED')
+        ON CONFLICT (idempotency_key) DO NOTHING
+    </insert>
+    <select id="findEffectByKey" resultMap="TaskEffectMap">
+        SELECT id, task_id, idempotency_key, effect_type, effect_payload, status, created_at
+        FROM agent_task_effect WHERE idempotency_key = #{idempotencyKey}
+    </select>
+    <insert id="insertCompensation">
+        INSERT INTO agent_task_compensation(task_id, effect_id, compensation_action, status)
+        VALUES(#{taskId}, #{effectId}, #{action}, 'PENDING')
+        ON CONFLICT (effect_id) DO NOTHING
+    </insert>
+    <update id="completeCompensation">
+        UPDATE agent_task_compensation
+        SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP, error_message = NULL
+        WHERE effect_id = #{effectId}
+    </update>
+    <update id="markEffectCompensated">
+        UPDATE agent_task_effect SET status = 'COMPENSATED' WHERE id = #{effectId}
+    </update>
 </mapper>
