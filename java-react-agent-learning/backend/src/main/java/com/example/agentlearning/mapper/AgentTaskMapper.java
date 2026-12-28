@@ -38,4 +38,8 @@ public interface AgentTaskMapper {
     void completeCompensation(@Param("effectId") Long effectId);
 
     void markEffectCompensated(@Param("effectId") Long effectId);
+
+    List<AgentTaskEffect> findEffects(@Param("taskId") String taskId);
+
+    boolean hasCompletedCompensation(@Param("taskId") String taskId);
 }
