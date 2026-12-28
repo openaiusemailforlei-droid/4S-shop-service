@@ -8,6 +8,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 
 
 /**
@@ -37,7 +38,7 @@ public class AgentTools {
         if (topic == null || topic.isBlank()) {
             return "Please provide a topic.";
         }
-        String normalized = topic.toLowerCase();
+        String normalized = topic.toLowerCase(Locale.ROOT);
         if (normalized.contains("rag") || normalized.contains("retrieval")) {
             return "RAG retrieves relevant external knowledge and supplies grounded context to an LLM. A production pipeline usually includes parsing, chunking, metadata, embeddings, hybrid retrieval, reranking, and citation tracking.";
         }
