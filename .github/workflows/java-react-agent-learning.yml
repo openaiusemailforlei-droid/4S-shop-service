@@ -14,7 +14,21 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: agent_learning
+          POSTGRES_USER: agent
+          POSTGRES_PASSWORD: agent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agent -d agent_learning"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     defaults:
       run:
         working-directory: java-react-agent-learning/backend
@@ -25,7 +39,16 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn -B verify
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Initialize schema and seed data
+        run: |
+          PGPASSWORD=agent psql -h localhost -U agent -d agent_learning -v ON_ERROR_STOP=1 -f ../database/schema.sql
+          PGPASSWORD=agent psql -h localhost -U agent -d agent_learning -v ON_ERROR_STOP=1 -f ../database/seed.sql
+      - name: Compile and test Java backend
+        run: mvn -B verify
 
   frontend:
     runs-on: ubuntu-latest
