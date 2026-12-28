@@ -1,5 +1,7 @@
 package com.example.agentlearning.knowledge;
 
+import com.example.agentlearning.model.KnowledgeSearchHit;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import io.milvus.v2.client.ConnectConfig;
@@ -103,28 +105,46 @@ public class MilvusKnowledgeVectorStore {
                 .build());
     }
 
-    /** Returns the best matching text chunks for the supplied query. */
-    public List<String> search(String knowledgeBaseId, String query, int limit) {
+    /** Returns structured vector hits so the caller can fuse them with keyword results. */
+    public List<KnowledgeSearchHit> searchHits(String knowledgeBaseId, String query, int limit) {
         float[] queryEmbedding = embeddingModel.embed(query);
         SearchReq request = SearchReq.builder()
                 .collectionName(COLLECTION)
                 .data(Collections.singletonList(new FloatVec(queryEmbedding)))
                 .annsField("embedding")
                 .filter("knowledge_base_id == '" + knowledgeBaseId + "'")
-                .outputFields(List.of("text", "document_id", "chunk_index"))
+                .outputFields(List.of("id", "text", "document_id", "chunk_index"))
                 .topK(limit)
                 .build();
         SearchResp response = client.search(request);
-        List<String> results = new ArrayList<>();
+        List<KnowledgeSearchHit> results = new ArrayList<>();
         for (List<SearchResp.SearchResult> group : response.getSearchResults()) {
             for (SearchResp.SearchResult hit : group) {
-                Object text = hit.getEntity().get("text");
-                if (text != null) {
-                    results.add("[score=" + hit.getScore() + "] " + text);
+                Map<String, Object> entity = hit.getEntity();
+                Object text = entity.get("text");
+                Object documentId = entity.get("document_id");
+                Object chunkIndex = entity.get("chunk_index");
+                if (text != null && documentId != null && chunkIndex instanceof Number number) {
+                    results.add(new KnowledgeSearchHit(
+                            String.valueOf(entity.get("id")),
+                            String.valueOf(documentId),
+                            number.intValue(),
+                            String.valueOf(text),
+                            hit.getScore().doubleValue(),
+                            "VECTOR"
+                    ));
                 }
             }
         }
         return results;
+    }
+
+    /** Backwards-compatible text-only vector search helper. */
+    public List<String> search(String knowledgeBaseId, String query, int limit) {
+        return searchHits(knowledgeBaseId, query, limit).stream()
+                .map(hit -> "[score=" + hit.score() + ", document=" + hit.documentId()
+                        + ", chunk=" + hit.chunkIndex() + "] " + hit.content())
+                .toList();
     }
 
     @PreDestroy
