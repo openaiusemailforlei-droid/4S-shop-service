@@ -32,6 +32,7 @@
 - SSE 发送独立的安全执行轨迹事件（节点名称与状态），不暴露模型内部隐式推理。
 - 模型未配置时应用仍可启动；对话 API 返回明确的服务未启用错误，不会伪造模型回答。
 - 内置只读知识解释和知识库检索工具；工具不会执行任意 SQL、Shell 或代码。
+- 外部 MCP Tools 默认拒绝暴露；必须显式配置 `MCP_TOOL_ALLOWLIST`，模型才会看到 allowlist 中的工具。
 
 ### 会话与可靠性
 - PostgreSQL 保存完整会话与消息历史。
@@ -122,6 +123,8 @@ export MILVUS_TOKEN=root:Milvus
 ```bash
 export MCP_CLIENT_ENABLED=true
 export MCP_SERVER_URL=http://localhost:8090
+# Default deny: only names listed here are exposed to the model.
+export MCP_TOOL_ALLOWLIST=search_docs,lookup_policy
 ```
 
 不要把任何真实 API Key 或生产密码提交到 GitHub。可参考项目根目录的 `.env.example`。
